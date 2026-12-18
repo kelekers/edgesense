@@ -2,17 +2,16 @@
 
 :root {
   color-scheme: light;
-  --surface-canvas: #F8FAFC;
-  --surface-card: #FFFFFF;
-  --surface-subtle: #F1F5F9;
-  --border-crisp: #E2E8F0;
-  --ink-primary: #0F172A;
-  --ink-secondary: #475569;
-  --accent-telemetry: #0284C7;
-  --accent-normal: #059669;
-  --accent-warning: #D97706;
-  --accent-alert: #DC2626;
-  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --surface-canvas: #F7F7F5;
+  --surface-panel: #FFFFFF;
+  --surface-subtle: #F4F4F2;
+  --border-hairline: #E4E4E7;
+  --ink-primary: #18181B;
+  --ink-secondary: #52525B;
+  --ink-muted: #71717A;
+  --accent-orange: #EA580C;
+  --accent-green: #15803D;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -28,14 +27,16 @@ body {
   color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* Strictly reserved for live numbers and JSON code blocks */
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 input[type='range'] {
-  accent-color: #0284C7;
+  accent-color: #EA580C;
 }

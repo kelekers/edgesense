@@ -22,6 +22,8 @@ def test_health_endpoint_returns_real_provider() -> None:
             "TensorrtExecutionProvider",
         )
         assert isinstance(data["device_name"], str) and len(data["device_name"]) > 0
+        assert "Stepping" not in data["device_name"]
+        assert "GenuineIntel" not in data["device_name"]
         assert isinstance(data["available_providers"], list)
 
 
@@ -91,10 +93,91 @@ def test_bench_start_stop_and_ws_telemetry() -> None:
                     assert msg["achieved_total_fps"] > 0.0
                     assert msg["mean_latency_ms"]["total_ms"] > 0.0
                     assert msg["latest_event"]["schema_version"] == "1.0-ros2-compat"
+                    assert isinstance(msg["audio_waveform"], list)
+                    assert len(msg["audio_waveform"]) == 32
                 elif msg["type"] == "preview":
                     saw_preview = True
                     assert msg["width"] <= 480
                     assert len(msg["jpeg_b64"]) > 100
+
+            # Hot-switch stream count from 1 -> 2 while running and verify sync
+            switch_resp = client.post(
+                "/api/bench/start",
+                json={
+                    "num_streams": 2,
+                    "precision": "fp32",
+                    "audio_mode": "dsp",
+                    "include_preview": True,
+                    "preview_max_fps": 5.0,
+                    "preview_max_width": 360,
+                },
+            )
+            assert switch_resp.status_code == 200
+            assert switch_resp.json()["num_streams"] == 2
+
+            saw_two_streams = False
+            switch_deadline = time.monotonic() + 5.0
+            while time.monotonic() < switch_deadline and not saw_two_streams:
+                msg = ws.receive_json()
+                if msg["type"] == "telemetry" and msg["running"] and msg["num_streams"] == 2:
+                    assert len(msg["streams"]) == 2
+                    assert [s["zone_name"] for s in msg["streams"]] == ["Zone A", "Zone B"]
+                    saw_two_streams = True
+
+            # Verify live fault injection captures a real incident snapshot on Zone B (cam_02)
+            inj_resp = client.post(
+                "/api/bench/inject",
+                json={"stream_id": "cam_02", "fault_type": "visual_obstacle", "duration_sec": 3.5},
+            )
+            assert inj_resp.status_code == 200
+            assert inj_resp.json()["ok"] is True
+
+            captured_incident_id: str | None = None
+            inc_deadline = time.monotonic() + 5.0
+            while time.monotonic() < inc_deadline and captured_incident_id is None:
+                msg = ws.receive_json()
+                if msg["type"] == "incident" and msg["incident"]["stream_id"] == "cam_02":
+                    inc = msg["incident"]
+                    assert inc["zone_name"] == "Zone B"
+                    assert inc["cause"] == "visual_obstacle"
+                    assert inc["keyframe_bytes"] > 1000
+                    captured_incident_id = inc["incident_id"]
+
+            assert captured_incident_id is not None
+
+            # Verify REST incident list & real JPEG snapshot endpoint
+            list_resp = client.get("/api/bench/incidents")
+            assert list_resp.status_code == 200
+            listed_ids = [i["incident_id"] for i in list_resp.json()["incidents"]]
+            assert captured_incident_id in listed_ids
+
+            snap_resp = client.get(f"/api/bench/incidents/{captured_incident_id}/snapshot")
+            assert snap_resp.status_code == 200
+            assert snap_resp.headers["content-type"].startswith("image/jpeg")
+            assert snap_resp.content[:2] == b"\xff\xd8"
+            assert len(snap_resp.content) > 1000
+
+            missing_resp = client.get("/api/bench/incidents/nonexistent-id/snapshot")
+            assert missing_resp.status_code == 404
+
+            # Verify instant Clear immediately returns Zone B (cam_02) to NORMAL 3 FPS
+            clear_resp = client.post(
+                "/api/bench/inject",
+                json={"stream_id": "cam_02", "fault_type": "clear"},
+            )
+            assert clear_resp.status_code == 200
+            assert clear_resp.json()["ok"] is True
+
+            saw_cam2_cleared = False
+            clear_deadline = time.monotonic() + 3.0
+            while time.monotonic() < clear_deadline and not saw_cam2_cleared:
+                msg = ws.receive_json()
+                if msg["type"] == "telemetry" and msg["running"]:
+                    cam2 = next((s for s in msg["streams"] if s["stream_id"] == "cam_02"), None)
+                    if cam2 and cam2["fusion_state"] == "NORMAL" and cam2["target_vision_fps"] == 3.0:
+                        saw_cam2_cleared = True
+
+            assert saw_cam2_cleared
 
             stop_resp = client.post("/api/bench/stop")
             assert stop_resp.status_code == 200
@@ -104,3 +187,4 @@ def test_bench_start_stop_and_ws_telemetry() -> None:
             assert stop_data["last_summary"]["frames_processed"] > 0
             assert saw_running_telemetry
             assert saw_preview
+            assert saw_two_streams

@@ -23,11 +23,11 @@ class FusionConfig:
 
     normal_vision_fps: float = 3.0
     alert_vision_fps: float = 15.0
-    alert_burst_sec: float = 3.0
+    alert_burst_sec: float = 0.5
     keyframe_jpeg_quality: int = 75
     keyframe_min_interval_sec: float = 1.0
     hazard_labels: frozenset[str] = field(
-        default_factory=lambda: frozenset({"person", "knife", "scissors"})
+        default_factory=lambda: frozenset({"person"})
     )
 
 

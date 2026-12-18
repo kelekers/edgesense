@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import site
+import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,9 +15,73 @@ from pathlib import Path
 import cv2
 import numpy as np
 import onnx
-import onnxruntime as ort
 
-from backend.app.schemas.telemetry import DetectionItem
+_DLL_DIR_HANDLES: list[object] = []
+_CUDA_DLLS_REGISTERED = False
+
+
+def register_cuda_dll_directories() -> list[str]:
+    """Register Windows CUDA/cuDNN DLL directories (torch/lib, nvidia/*, CUDA_PATH) before ORT loads."""
+    global _CUDA_DLLS_REGISTERED
+    if _CUDA_DLLS_REGISTERED or sys.platform != "win32":
+        return []
+
+    candidates: list[Path] = []
+    site_roots: list[Path] = [Path(sys.prefix) / "Lib" / "site-packages"]
+    try:
+        site_roots.extend(Path(p) for p in site.getsitepackages())
+    except Exception:
+        pass
+
+    seen_roots: set[Path] = set()
+    for root in site_roots:
+        try:
+            resolved = root.resolve()
+        except OSError:
+            continue
+        if resolved in seen_roots or not resolved.exists():
+            continue
+        seen_roots.add(resolved)
+        candidates.append(resolved / "torch" / "lib")
+        nvidia_dir = resolved / "nvidia"
+        if nvidia_dir.is_dir():
+            for pkg in sorted(nvidia_dir.iterdir()):
+                candidates.append(pkg / "bin")
+                candidates.append(pkg / "lib")
+
+    cuda_path = os.environ.get("CUDA_PATH")
+    if cuda_path:
+        candidates.append(Path(cuda_path) / "bin")
+
+    added: list[str] = []
+    current_path_entries = set(os.environ.get("PATH", "").split(os.pathsep))
+    add_dll_dir = getattr(os, "add_dll_directory", None)
+
+    for directory in candidates:
+        if not directory.is_dir():
+            continue
+        dir_str = str(directory)
+        if dir_str in added:
+            continue
+        if add_dll_dir is not None:
+            try:
+                _DLL_DIR_HANDLES.append(add_dll_dir(dir_str))
+            except OSError:
+                pass
+        if dir_str not in current_path_entries:
+            os.environ["PATH"] = dir_str + os.pathsep + os.environ.get("PATH", "")
+            current_path_entries.add(dir_str)
+        added.append(dir_str)
+
+    _CUDA_DLLS_REGISTERED = True
+    return added
+
+
+register_cuda_dll_directories()
+
+import onnxruntime as ort  # noqa: E402
+
+from backend.app.schemas.telemetry import DetectionItem  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODELS_DIR = REPO_ROOT / "models"
@@ -103,7 +171,7 @@ def export_yolov8n_onnx(
 
 
 class YoloOnnxDetector:
-    """ONNX Runtime YOLOv8n wrapper with CUDA -> CPU automatic fallback."""
+    """ONNX Runtime YOLOv8n wrapper with CUDA Graph + IOBinding and CPU fallback."""
 
     def __init__(
         self,
@@ -118,53 +186,143 @@ class YoloOnnxDetector:
 
         self.conf_threshold = conf_threshold
         self.iou_threshold = iou_threshold
-        self.session = self._create_session(prefer_cuda=prefer_cuda)
+        self._infer_lock = threading.Lock()
+        self.cuda_graph_enabled = False
+        self._io_binding: ort.IOBinding | None = None
+        self._gpu_input: ort.OrtValue | None = None
+        self._gpu_output: ort.OrtValue | None = None
+
+        self.session = self._create_session(prefer_cuda=prefer_cuda, enable_cuda_graph=True)
         self.active_provider = self.session.get_providers()[0]
 
         input_meta = self.session.get_inputs()[0]
+        output_meta = self.session.get_outputs()[0]
         self.input_name = input_meta.name
+        self.output_name = output_meta.name
         self.input_height = int(input_meta.shape[2])
         self.input_width = int(input_meta.shape[3])
         self.input_dtype = (
             np.float16 if input_meta.type == "tensor(float16)" else np.float32
         )
+        self.output_dtype = (
+            np.float16 if output_meta.type == "tensor(float16)" else np.float32
+        )
+        self.output_shape = [
+            int(dim) if isinstance(dim, int) and dim > 0 else 1 for dim in output_meta.shape
+        ]
+        self._input_buf = np.empty(
+            (1, 3, self.input_height, self.input_width), dtype=self.input_dtype
+        )
         self._warmup()
 
-    def _create_session(self, prefer_cuda: bool) -> ort.InferenceSession:
+    def _create_session(
+        self, prefer_cuda: bool, enable_cuda_graph: bool = True
+    ) -> ort.InferenceSession:
+        register_cuda_dll_directories()
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         available = set(ort.get_available_providers())
-        providers: list[str] = []
-        if prefer_cuda and "CUDAExecutionProvider" in available:
-            providers.append("CUDAExecutionProvider")
-        providers.append("CPUExecutionProvider")
 
+        if prefer_cuda and "CUDAExecutionProvider" in available:
+            cuda_opts: dict[str, str] = {
+                "cudnn_conv_algo_search": "HEURISTIC",
+                "cudnn_conv_use_max_workspace": "1",
+                "do_copy_in_default_stream": "1",
+            }
+            if enable_cuda_graph:
+                cuda_opts["enable_cuda_graph"] = "1"
+            try:
+                sess = ort.InferenceSession(
+                    str(self.model_path),
+                    sess_options=sess_opts,
+                    providers=[
+                        ("CUDAExecutionProvider", cuda_opts),
+                        "CPUExecutionProvider",
+                    ],
+                )
+                self.cuda_graph_enabled = (
+                    enable_cuda_graph
+                    and sess.get_providers()[0] == "CUDAExecutionProvider"
+                )
+                return sess
+            except Exception:
+                if enable_cuda_graph:
+                    return self._create_session(
+                        prefer_cuda=True, enable_cuda_graph=False
+                    )
+
+        self.cuda_graph_enabled = False
+        return ort.InferenceSession(
+            str(self.model_path),
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
+        )
+
+    def _setup_io_binding(self) -> None:
+        self._io_binding = None
+        self._gpu_input = None
+        self._gpu_output = None
+        if self.active_provider != "CUDAExecutionProvider":
+            return
         try:
-            return ort.InferenceSession(
-                str(self.model_path), sess_options=sess_opts, providers=providers
+            self._input_buf.fill(0)
+            gpu_in = ort.OrtValue.ortvalue_from_numpy(self._input_buf, "cuda", 0)
+            gpu_out = ort.OrtValue.ortvalue_from_shape_and_type(
+                self.output_shape, self.output_dtype, "cuda", 0
             )
+            io_binding = self.session.io_binding()
+            io_binding.bind_ortvalue_input(self.input_name, gpu_in)
+            io_binding.bind_ortvalue_output(self.output_name, gpu_out)
+            self._gpu_input = gpu_in
+            self._gpu_output = gpu_out
+            self._io_binding = io_binding
         except Exception:
-            return ort.InferenceSession(
-                str(self.model_path),
-                sess_options=sess_opts,
-                providers=["CPUExecutionProvider"],
-            )
+            self._io_binding = None
+            self._gpu_input = None
+            self._gpu_output = None
+
+    def _run_session(self) -> np.ndarray:
+        if (
+            self._io_binding is not None
+            and self._gpu_input is not None
+            and self._gpu_output is not None
+        ):
+            self._gpu_input.update_inplace(self._input_buf)
+            self.session.run_with_iobinding(self._io_binding)
+            return self._gpu_output.numpy()
+        return self.session.run(None, {self.input_name: self._input_buf})[0]
 
     def _warmup(self) -> None:
-        dummy = np.zeros(
-            (1, 3, self.input_height, self.input_width), dtype=self.input_dtype
-        )
+        self._input_buf.fill(0)
+        self._setup_io_binding()
         try:
-            self.session.run(None, {self.input_name: dummy})
+            # Capture CUDA Graph and warm cuDNN Tensor Core heuristics
+            warmup_iters = 5 if self.active_provider == "CUDAExecutionProvider" else 2
+            for _ in range(warmup_iters):
+                self._run_session()
         except Exception:
-            if self.active_provider != "CPUExecutionProvider":
-                self.session = self._create_session(prefer_cuda=False)
+            if self.cuda_graph_enabled:
+                self.session = self._create_session(
+                    prefer_cuda=True, enable_cuda_graph=False
+                )
                 self.active_provider = self.session.get_providers()[0]
-                self.session.run(None, {self.input_name: dummy})
+                self._setup_io_binding()
+                try:
+                    self._run_session()
+                    return
+                except Exception:
+                    pass
+            if self.active_provider != "CPUExecutionProvider":
+                self.session = self._create_session(
+                    prefer_cuda=False, enable_cuda_graph=False
+                )
+                self.active_provider = self.session.get_providers()[0]
+                self._setup_io_binding()
+                self._run_session()
             else:
                 raise
 
-    def _preprocess(self, frame_bgr: np.ndarray) -> tuple[np.ndarray, float, float]:
+    def _preprocess(self, frame_bgr: np.ndarray) -> tuple[float, float]:
         orig_h, orig_w = frame_bgr.shape[:2]
         if orig_w != self.input_width or orig_h != self.input_height:
             resized = cv2.resize(
@@ -174,29 +332,41 @@ class YoloOnnxDetector:
             )
         else:
             resized = frame_bgr
-        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
-        chw = np.transpose(rgb, (2, 0, 1)).astype(np.float32) * (1.0 / 255.0)
-        tensor = np.expand_dims(chw, axis=0).astype(self.input_dtype, copy=False)
-        return tensor, orig_w / float(self.input_width), orig_h / float(self.input_height)
+        b, g, r = cv2.split(resized)
+        inv = np.float32(1.0 / 255.0)
+        np.multiply(r, inv, out=self._input_buf[0, 0], casting="unsafe")
+        np.multiply(g, inv, out=self._input_buf[0, 1], casting="unsafe")
+        np.multiply(b, inv, out=self._input_buf[0, 2], casting="unsafe")
+        return orig_w / float(self.input_width), orig_h / float(self.input_height)
 
     def _postprocess(
         self, raw_output: np.ndarray, scale_x: float, scale_y: float
     ) -> list[DetectionItem]:
         preds = np.squeeze(raw_output, axis=0)
-        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
-            preds = preds.T  # (8400, 84)
-
-        class_scores = preds[:, 4:]
-        class_ids = np.argmax(class_scores, axis=1)
-        confs = class_scores[np.arange(preds.shape[0]), class_ids]
-
-        keep = confs >= self.conf_threshold
-        if not np.any(keep):
+        if preds.ndim != 2:
             return []
 
-        boxes_cxcywh = preds[keep, :4]
-        confs_kept = confs[keep]
-        class_ids_kept = class_ids[keep]
+        # Fast path on C-contiguous (84, 8400) layout (~0.18 ms)
+        if preds.shape[0] < preds.shape[1]:
+            scores = preds[4:, :]
+            max_scores = scores.max(axis=0)
+            keep_idx = np.flatnonzero(max_scores >= self.conf_threshold)
+            if keep_idx.size == 0:
+                return []
+            kept_scores = scores[:, keep_idx]
+            class_ids_kept = np.argmax(kept_scores, axis=0)
+            confs_kept = max_scores[keep_idx].astype(np.float32, copy=False)
+            boxes_cxcywh = preds[:4, keep_idx].T.astype(np.float32, copy=False)
+        else:
+            scores = preds[:, 4:]
+            max_scores = scores.max(axis=1)
+            keep_idx = np.flatnonzero(max_scores >= self.conf_threshold)
+            if keep_idx.size == 0:
+                return []
+            kept_scores = scores[keep_idx, :]
+            class_ids_kept = np.argmax(kept_scores, axis=1)
+            confs_kept = max_scores[keep_idx].astype(np.float32, copy=False)
+            boxes_cxcywh = preds[keep_idx, :4].astype(np.float32, copy=False)
 
         x1 = (boxes_cxcywh[:, 0] - boxes_cxcywh[:, 2] * 0.5) * scale_x
         y1 = (boxes_cxcywh[:, 1] - boxes_cxcywh[:, 3] * 0.5) * scale_y
@@ -233,13 +403,14 @@ class YoloOnnxDetector:
         return detections
 
     def infer(self, frame_bgr: np.ndarray) -> YoloInferenceResult:
-        """Run real preprocess + ONNX Runtime inference + NMS with perf_counter_ns."""
-        t0 = time.perf_counter_ns()
-        tensor, scale_x, scale_y = self._preprocess(frame_bgr)
-        t1 = time.perf_counter_ns()
-        outputs = self.session.run(None, {self.input_name: tensor})
-        detections = self._postprocess(outputs[0], scale_x, scale_y)
-        t2 = time.perf_counter_ns()
+        """Run real preprocess + ONNX Runtime CUDA Graph/IOBinding inference + NMS."""
+        with self._infer_lock:
+            t0 = time.perf_counter_ns()
+            scale_x, scale_y = self._preprocess(frame_bgr)
+            t1 = time.perf_counter_ns()
+            raw_out = self._run_session()
+            detections = self._postprocess(raw_out, scale_x, scale_y)
+            t2 = time.perf_counter_ns()
 
         return YoloInferenceResult(
             detections=detections,

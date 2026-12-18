@@ -1,8 +1,10 @@
 import type {
+  BenchInjectFaultRequest,
   BenchResultsResponse,
   BenchStartRequest,
   BenchStatusResponse,
   HealthResponse,
+  IncidentsListResponse,
   JetsonSizingMatrixResponse,
   JetsonSizingRequest,
 } from '../types/api';
@@ -46,8 +48,46 @@ export function stopBench(): Promise<BenchStatusResponse> {
   });
 }
 
+export function injectBenchFault(payload: BenchInjectFaultRequest): Promise<{ ok: boolean }> {
+  return requestJson<{ ok: boolean }>('/api/bench/inject', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchBenchIncidents(): Promise<IncidentsListResponse> {
+  return requestJson<IncidentsListResponse>('/api/bench/incidents');
+}
+
+export function getIncidentSnapshotUrl(incidentId: string): string {
+  return `${API_BASE}/api/bench/incidents/${encodeURIComponent(incidentId)}/snapshot`;
+}
+
 export function fetchBenchResults(): Promise<BenchResultsResponse> {
   return requestJson<BenchResultsResponse>('/api/bench/results');
+}
+
+export type BenchExportFormat = 'md' | 'csv' | 'json';
+
+export async function downloadBenchExport(
+  format: BenchExportFormat,
+  source: 'saved' | 'live' = 'saved',
+): Promise<void> {
+  const params = new URLSearchParams({ format, source });
+  const res = await fetch(`${API_BASE}/api/bench/export?${params.toString()}`);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText);
+    throw new Error(`${res.status} ${res.statusText}: ${detail}`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `edgesense_benchmark_report.${format}`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function estimateJetsonMatrix(

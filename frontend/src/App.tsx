@@ -36,18 +36,26 @@ export function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen bg-[#F7F7F5] text-[#18181B]">
       <HeaderBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         health={health}
         healthError={healthError}
       />
-      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
         {activeTab === 'live' && (
-          <LiveBenchTab onRunStopped={() => setResultsRefreshToken((n) => n + 1)} />
+          <LiveBenchTab
+            deviceLabel={health?.device_name ?? 'RTX 3050'}
+            onRunStopped={() => setResultsRefreshToken((n) => n + 1)}
+          />
         )}
-        {activeTab === 'scaling' && <BandwidthScalingTab refreshToken={resultsRefreshToken} />}
+        {activeTab === 'scaling' && (
+          <BandwidthScalingTab
+            refreshToken={resultsRefreshToken}
+            deviceLabel={health?.device_name ?? null}
+          />
+        )}
         {activeTab === 'jetson' && <JetsonSizingTab />}
       </main>
     </div>

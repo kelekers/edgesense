@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import platform
 import sys
 import time
 from datetime import datetime, timezone
@@ -17,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 
 import numpy as np
 
+from backend.app.api.bench_manager import _resolve_device_name
 from backend.app.engine.audio_detector import AudioDetectionResult, AudioMode, create_audio_detector
 from backend.app.engine.bandwidth import BandwidthTracker
 from backend.app.engine.export_yolo import YoloOnnxDetector, export_yolov8n_onnx
@@ -310,8 +310,8 @@ def main() -> None:
     parser.add_argument(
         "--precision",
         choices=["fp32", "fp16"],
-        default="fp32",
-        help="YOLOv8n ONNX precision.",
+        default="fp16",
+        help="YOLOv8n ONNX precision (fp16 recommended for CUDA Tensor Cores).",
     )
     parser.add_argument(
         "--audio-mode",
@@ -350,7 +350,7 @@ def main() -> None:
     ]
     report = EmpiricalBenchmarkReport(
         created_at_utc=datetime.now(timezone.utc).isoformat(),
-        host_cpu=platform.processor() or platform.machine(),
+        host_cpu=_resolve_device_name(detector.active_provider, []),
         execution_provider=detector.active_provider,
         runs=runs,
     )

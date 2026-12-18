@@ -1,0 +1,5 @@
+measurement_source,num_streams,duration_sec,model_precision,execution_provider,frames_processed,alert_events,achieved_total_fps,achieved_per_stream_fps,decode_ms,preprocess_ms,infer_ms,fusion_ms,total_ms,p95_total_latency_ms,raw_video_bps,encoded_h264_est_bps,raw_audio_bps,filtered_edge_bps,reduction_pct,h264_reduction_pct
+empirical_local,1,5.034,fp32,CPUExecutionProvider,37,36,7.35,7.35,3.524,7.145,46.768,1.071,58.508,85.688,294912000.0,1500000.0,256000.0,394376.66,99.8664,77.5412
+empirical_local,2,5.0,fp32,CPUExecutionProvider,79,77,15.8,7.9,2.469,3.83,38.953,1.011,46.263,67.848,589824000.0,3000000.0,512000.0,791170.62,99.866,77.4724
+empirical_local,3,5.038,fp32,CPUExecutionProvider,97,95,19.25,6.42,2.194,3.493,40.682,1.048,47.417,78.536,884736000.0,4500000.0,768000.0,1166632.46,99.8683,77.8544
+empirical_local,4,5.064,fp32,CPUExecutionProvider,110,108,21.72,5.43,2.165,3.425,36.376,1.051,43.017,51.728,1179648000.0,6000000.0,1024000.0,1531187.65,99.8703,78.2006

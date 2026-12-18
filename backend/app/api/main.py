@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from datetime import datetime, timezone
+from typing import AsyncIterator, Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api.bench_manager import LiveBenchManager
+from backend.app.api.exporters import ExportFormat, serialize_benchmark_export
 from backend.app.estimators.roofline import estimate_jetson_matrix
 from backend.app.schemas.api import (
+    BenchInjectFaultRequest,
     BenchResultsResponse,
     BenchStartRequest,
     BenchStatusResponse,
     HealthResponse,
+    IncidentsListResponse,
 )
 from backend.app.schemas.jetson import JetsonSizingMatrixResponse, JetsonSizingRequest
+from backend.app.schemas.telemetry import EmpiricalBenchmarkReport
 
 bench_manager = LiveBenchManager()
 
@@ -80,10 +85,84 @@ def stop_bench() -> BenchStatusResponse:
     return bench_manager.stop()
 
 
+@app.post("/api/bench/inject", tags=["empirical-local"])
+def inject_bench_fault(request: BenchInjectFaultRequest) -> dict[str, object]:
+    """Dynamically inject or clear a live visual obstacle or motor vibration fault on one zone."""
+    try:
+        return bench_manager.inject_fault(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/bench/incidents", response_model=IncidentsListResponse, tags=["empirical-local"])
+def get_bench_incidents() -> IncidentsListResponse:
+    """Return metadata for recently captured real ALERT keyframe incidents."""
+    return bench_manager.list_incidents()
+
+
+@app.get("/api/bench/incidents/{incident_id}/snapshot", tags=["empirical-local"])
+def get_bench_incident_snapshot(incident_id: str) -> Response:
+    """Return the exact captured JPEG keyframe bytes for a recorded ALERT incident."""
+    jpeg_bytes = bench_manager.get_incident_snapshot(incident_id)
+    if jpeg_bytes is None:
+        raise HTTPException(status_code=404, detail="Incident snapshot not found.")
+    return Response(
+        content=jpeg_bytes,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @app.get("/api/bench/results", response_model=BenchResultsResponse, tags=["empirical-local"])
 def get_bench_results() -> BenchResultsResponse:
     """Return real saved empirical benchmark runs and recently completed live runs."""
     return bench_manager.get_results()
+
+
+@app.get("/api/bench/export", tags=["empirical-local"])
+def export_bench_results(
+    format: ExportFormat = Query(default="md", description="Export format: md, csv, or json"),
+    source: Literal["saved", "live"] = Query(
+        default="saved", description="Run source: saved CLI report or session live runs"
+    ),
+) -> Response:
+    """Export real empirical benchmark runs as Markdown, CSV, or JSON."""
+    results = bench_manager.get_results()
+    report: EmpiricalBenchmarkReport | None = None
+
+    if source == "live" and results.live_runs:
+        health = bench_manager.health()
+        report = EmpiricalBenchmarkReport(
+            created_at_utc=datetime.now(timezone.utc).isoformat(),
+            host_cpu=health.device_name,
+            execution_provider=health.execution_provider,
+            runs=results.live_runs,
+        )
+    elif results.latest_report is not None and results.latest_report.runs:
+        report = results.latest_report
+    elif results.live_runs:
+        health = bench_manager.health()
+        report = EmpiricalBenchmarkReport(
+            created_at_utc=datetime.now(timezone.utc).isoformat(),
+            host_cpu=health.device_name,
+            execution_provider=health.execution_provider,
+            runs=results.live_runs,
+        )
+
+    if report is None or not report.runs:
+        raise HTTPException(
+            status_code=404,
+            detail="No empirical benchmark runs available to export.",
+        )
+
+    content, media_type, filename = serialize_benchmark_export(report, format)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post(

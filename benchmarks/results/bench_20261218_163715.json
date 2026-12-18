@@ -1,0 +1,148 @@
+{
+  "measurement_source": "empirical_local",
+  "created_at_utc": "2026-12-18T16:37:15.599019+00:00",
+  "host_cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+  "execution_provider": "CPUExecutionProvider",
+  "runs": [
+    {
+      "measurement_source": "empirical_local",
+      "num_streams": 1,
+      "duration_sec": 5.034,
+      "model_path": "yolov8n_fp32.onnx",
+      "model_precision": "fp32",
+      "execution_provider": "CPUExecutionProvider",
+      "audio_mode": "dsp",
+      "frames_processed": 37,
+      "audio_chunks_processed": 50,
+      "events_emitted": 38,
+      "alert_events": 36,
+      "achieved_total_fps": 7.35,
+      "achieved_per_stream_fps": 7.35,
+      "mean_latency_ms": {
+        "decode_ms": 3.524,
+        "preprocess_ms": 7.145,
+        "infer_ms": 46.768,
+        "fusion_ms": 1.071,
+        "total_ms": 58.507999999999996
+      },
+      "p95_total_latency_ms": 85.688,
+      "bandwidth": {
+        "raw_video_bps": 294912000.0,
+        "encoded_h264_est_bps": 1500000.0,
+        "raw_audio_bps": 256000.0,
+        "filtered_edge_bps": 394376.66,
+        "reduction_pct": 99.8664,
+        "h264_reduction_pct": 77.5412,
+        "json_bytes_sent": 14822,
+        "keyframe_bytes_sent": 233326,
+        "window_sec": 5.0337,
+        "h264_est_bps_per_stream": 1500000.0
+      }
+    },
+    {
+      "measurement_source": "empirical_local",
+      "num_streams": 2,
+      "duration_sec": 5.0,
+      "model_path": "yolov8n_fp32.onnx",
+      "model_precision": "fp32",
+      "execution_provider": "CPUExecutionProvider",
+      "audio_mode": "dsp",
+      "frames_processed": 79,
+      "audio_chunks_processed": 100,
+      "events_emitted": 81,
+      "alert_events": 77,
+      "achieved_total_fps": 15.8,
+      "achieved_per_stream_fps": 7.9,
+      "mean_latency_ms": {
+        "decode_ms": 2.469,
+        "preprocess_ms": 3.83,
+        "infer_ms": 38.953,
+        "fusion_ms": 1.011,
+        "total_ms": 46.263000000000005
+      },
+      "p95_total_latency_ms": 67.848,
+      "bandwidth": {
+        "raw_video_bps": 589824000.0,
+        "encoded_h264_est_bps": 3000000.0,
+        "raw_audio_bps": 512000.0,
+        "filtered_edge_bps": 791170.62,
+        "reduction_pct": 99.866,
+        "h264_reduction_pct": 77.4724,
+        "json_bytes_sent": 31512,
+        "keyframe_bytes_sent": 463008,
+        "window_sec": 5.0004,
+        "h264_est_bps_per_stream": 1500000.0
+      }
+    },
+    {
+      "measurement_source": "empirical_local",
+      "num_streams": 3,
+      "duration_sec": 5.038,
+      "model_path": "yolov8n_fp32.onnx",
+      "model_precision": "fp32",
+      "execution_provider": "CPUExecutionProvider",
+      "audio_mode": "dsp",
+      "frames_processed": 97,
+      "audio_chunks_processed": 144,
+      "events_emitted": 100,
+      "alert_events": 95,
+      "achieved_total_fps": 19.25,
+      "achieved_per_stream_fps": 6.42,
+      "mean_latency_ms": {
+        "decode_ms": 2.194,
+        "preprocess_ms": 3.493,
+        "infer_ms": 40.682,
+        "fusion_ms": 1.048,
+        "total_ms": 47.417
+      },
+      "p95_total_latency_ms": 78.536,
+      "bandwidth": {
+        "raw_video_bps": 884736000.0,
+        "encoded_h264_est_bps": 4500000.0,
+        "raw_audio_bps": 768000.0,
+        "filtered_edge_bps": 1166632.46,
+        "reduction_pct": 99.8683,
+        "h264_reduction_pct": 77.8544,
+        "json_bytes_sent": 38743,
+        "keyframe_bytes_sent": 695945,
+        "window_sec": 5.038,
+        "h264_est_bps_per_stream": 1500000.0
+      }
+    },
+    {
+      "measurement_source": "empirical_local",
+      "num_streams": 4,
+      "duration_sec": 5.064,
+      "model_path": "yolov8n_fp32.onnx",
+      "model_precision": "fp32",
+      "execution_provider": "CPUExecutionProvider",
+      "audio_mode": "dsp",
+      "frames_processed": 110,
+      "audio_chunks_processed": 200,
+      "events_emitted": 114,
+      "alert_events": 108,
+      "achieved_total_fps": 21.72,
+      "achieved_per_stream_fps": 5.43,
+      "mean_latency_ms": {
+        "decode_ms": 2.165,
+        "preprocess_ms": 3.425,
+        "infer_ms": 36.376,
+        "fusion_ms": 1.051,
+        "total_ms": 43.016999999999996
+      },
+      "p95_total_latency_ms": 51.728,
+      "bandwidth": {
+        "raw_video_bps": 1179648000.0,
+        "encoded_h264_est_bps": 6000000.0,
+        "raw_audio_bps": 1024000.0,
+        "filtered_edge_bps": 1531187.65,
+        "reduction_pct": 99.8703,
+        "h264_reduction_pct": 78.2006,
+        "json_bytes_sent": 44026,
+        "keyframe_bytes_sent": 925154,
+        "window_sec": 5.0637,
+        "h264_est_bps_per_stream": 1500000.0
+      }
+    }
+  ]
+}

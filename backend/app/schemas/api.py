@@ -36,11 +36,19 @@ class BenchStartRequest(BaseModel):
     """Configuration payload to start a live empirical multi-stream run."""
 
     num_streams: int = Field(default=1, ge=1, le=4)
-    precision: Literal["fp32", "fp16"] = "fp32"
+    precision: Literal["fp32", "fp16"] = "fp16"
     audio_mode: Literal["dsp", "autoencoder"] = "dsp"
     include_preview: bool = True
     preview_max_fps: float = Field(default=5.0, gt=0.0, le=5.0)
     preview_max_width: int = Field(default=480, ge=160, le=480)
+
+
+class BenchInjectFaultRequest(BaseModel):
+    """Request to dynamically inject or clear a live anomaly on one workcell zone."""
+
+    stream_id: str = Field(pattern=r"^cam_0[1-4]$")
+    fault_type: Literal["visual_obstacle", "motor_vibration", "clear"]
+    duration_sec: float = Field(default=3.2, ge=0.5, le=15.0)
 
 
 class BenchStatusResponse(BaseModel):
@@ -72,6 +80,7 @@ class StreamLiveState(BaseModel):
     """Live per-stream fusion and anomaly state for the active multi-stream run."""
 
     stream_id: str
+    zone_name: str = "Zone A"
     fusion_state: FusionState
     target_vision_fps: float = Field(ge=0.0)
     frames_processed: int = Field(ge=0)
@@ -106,6 +115,7 @@ class TelemetryMessage(BaseModel):
     p95_total_latency_ms: float = Field(ge=0.0)
     bandwidth: BandwidthMetrics
     streams: list[StreamLiveState] = Field(default_factory=list)
+    audio_waveform: list[float] = Field(default_factory=list)
     latest_event: SemanticEventPayload | None = None
 
 
@@ -120,3 +130,38 @@ class PreviewFrameMessage(BaseModel):
     height: int = Field(ge=1)
     fusion_state: FusionState
     jpeg_b64: str
+
+
+IncidentCause = Literal["visual_obstacle", "motor_vibration", "safety_hold"]
+
+
+class IncidentRecord(BaseModel):
+    """Metadata for a captured real ALERT keyframe incident (image served via REST)."""
+
+    incident_id: str
+    event_id: str
+    timestamp_ns: int = Field(gt=0)
+    stream_id: str
+    zone_name: str
+    cause: IncidentCause
+    summary: str
+    recommended_action_code: ActionCode
+    triggers: list[str] = Field(default_factory=list)
+    payload_bytes: int = Field(ge=0)
+    keyframe_bytes: int = Field(ge=0)
+    snapshot_url: str
+
+
+class IncidentEventMessage(BaseModel):
+    """Lightweight WebSocket notification emitted when an incident keyframe is captured."""
+
+    type: Literal["incident"] = "incident"
+    measurement_source: Literal["empirical_local"] = "empirical_local"
+    incident: IncidentRecord
+
+
+class IncidentsListResponse(BaseModel):
+    """List of recently captured real ALERT incident snapshots from the current session."""
+
+    measurement_source: Literal["empirical_local"] = "empirical_local"
+    incidents: list[IncidentRecord] = Field(default_factory=list)

@@ -1,0 +1,5 @@
+measurement_source,num_streams,duration_sec,model_precision,execution_provider,frames_processed,alert_events,achieved_total_fps,achieved_per_stream_fps,decode_ms,preprocess_ms,infer_ms,fusion_ms,total_ms,p95_total_latency_ms,raw_video_bps,encoded_h264_est_bps,raw_audio_bps,filtered_edge_bps,reduction_pct,h264_reduction_pct
+empirical_local,1,10.0,fp32,CUDAExecutionProvider,47,27,4.7,4.7,4.723,6.242,24.802,0.939,36.706,67.17,294912000.0,1500000.0,256000.0,130158.79,99.9559,92.5878
+empirical_local,2,10.005,fp32,CUDAExecutionProvider,101,63,10.1,5.05,3.258,4.09,21.906,1.013,30.267,60.359,589824000.0,3000000.0,512000.0,262547.56,99.9555,92.5243
+empirical_local,3,10.0,fp32,CUDAExecutionProvider,141,82,14.1,4.7,2.817,5.098,21.172,1.177,30.264,56.78,884736000.0,4500000.0,768000.0,378445.73,99.9573,92.8161
+empirical_local,4,10.001,fp32,CUDAExecutionProvider,195,114,19.5,4.87,2.756,3.754,16.98,1.084,24.574,30.933,1179648000.0,6000000.0,1024000.0,522050.07,99.9558,92.5676

@@ -126,8 +126,17 @@ export interface BenchResultsResponse {
   available_files: string[];
 }
 
+export type FaultType = 'visual_obstacle' | 'motor_vibration' | 'clear';
+
+export interface BenchInjectFaultRequest {
+  stream_id: string;
+  fault_type: FaultType;
+  duration_sec?: number;
+}
+
 export interface StreamLiveState {
   stream_id: string;
+  zone_name?: string;
   fusion_state: FusionState;
   target_vision_fps: number;
   frames_processed: number;
@@ -160,6 +169,7 @@ export interface TelemetryMessage {
   p95_total_latency_ms: number;
   bandwidth: BandwidthMetrics;
   streams: StreamLiveState[];
+  audio_waveform: number[];
   latest_event: SemanticEventPayload | null;
 }
 
@@ -174,7 +184,38 @@ export interface PreviewFrameMessage {
   jpeg_b64: string;
 }
 
-export type TelemetrySocketMessage = TelemetryMessage | PreviewFrameMessage;
+export type IncidentCause = 'visual_obstacle' | 'motor_vibration' | 'safety_hold';
+
+export interface IncidentRecord {
+  incident_id: string;
+  event_id: string;
+  timestamp_ns: number;
+  stream_id: string;
+  zone_name: string;
+  cause: IncidentCause;
+  summary: string;
+  recommended_action_code: ActionCode;
+  triggers: string[];
+  payload_bytes: number;
+  keyframe_bytes: number;
+  snapshot_url: string;
+}
+
+export interface IncidentEventMessage {
+  type: 'incident';
+  measurement_source: 'empirical_local';
+  incident: IncidentRecord;
+}
+
+export interface IncidentsListResponse {
+  measurement_source: 'empirical_local';
+  incidents: IncidentRecord[];
+}
+
+export type TelemetrySocketMessage =
+  | TelemetryMessage
+  | PreviewFrameMessage
+  | IncidentEventMessage;
 
 // --- Analytical Jetson Roofline Model (Decoupled from Empirical Local) ---
 

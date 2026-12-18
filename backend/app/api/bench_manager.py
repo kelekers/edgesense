@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import platform
+import re
 import subprocess
 import threading
 import time
@@ -20,32 +20,41 @@ from uuid import uuid4
 
 import cv2
 import numpy as np
-import onnxruntime as ort
 
-from backend.app.engine.audio_detector import (
-    AudioDetectionResult,
-    AudioMode,
-    create_audio_detector,
-)
-from backend.app.engine.bandwidth import BandwidthTracker
 from backend.app.engine.export_yolo import (
     DEFAULT_MODELS_DIR,
     REPO_ROOT,
     YoloOnnxDetector,
     export_yolov8n_onnx,
+    register_cuda_dll_directories,
 )
-from backend.app.engine.fusion import CrossModalFusionEngine, FusionConfig
-from backend.app.engine.synthetic_testbed import (
-    SAFETY_ZONE_XYXY,
+
+register_cuda_dll_directories()
+
+import onnxruntime as ort  # noqa: E402
+
+from backend.app.engine.audio_detector import (  # noqa: E402
+    AudioDetectionResult,
+    AudioMode,
+    create_audio_detector,
+)
+from backend.app.engine.bandwidth import BandwidthTracker  # noqa: E402
+from backend.app.engine.fusion import CrossModalFusionEngine, FusionConfig  # noqa: E402
+from backend.app.engine.synthetic_testbed import (  # noqa: E402
     SyntheticMultiStreamTestbed,
     decode_video_frame,
     detect_roi_hazard_intrusion,
 )
 from backend.app.schemas.api import (
+    BenchInjectFaultRequest,
     BenchResultsResponse,
     BenchStartRequest,
     BenchStatusResponse,
     HealthResponse,
+    IncidentCause,
+    IncidentEventMessage,
+    IncidentRecord,
+    IncidentsListResponse,
     PreviewFrameMessage,
     StreamLiveState,
     TelemetryMessage,
@@ -83,14 +92,28 @@ def _detect_gpu_name() -> str | None:
         return None
 
 
+def _format_gpu_label(raw_name: str) -> str:
+    """Turn 'NVIDIA GeForce RTX 3050 6GB Laptop GPU' into a clean 'RTX 3050' label."""
+    cleaned = re.sub(r"^\s*NVIDIA\s+(?:GeForce\s+)?", "", raw_name, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"\s+(?:\d+\s*GB\s+)?(?:Laptop\s+)?GPU\s*$", "", cleaned, flags=re.IGNORECASE
+    )
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or "CUDA GPU"
+
+
 def _resolve_device_name(active_provider: str, available_providers: list[str]) -> str:
-    cpu_name = platform.processor() or platform.machine() or "Host CPU"
+    del available_providers
     if active_provider == "CUDAExecutionProvider":
         gpu = _detect_gpu_name()
-        return f"CUDA / {gpu}" if gpu else "CUDA GPU"
-    if "CUDAExecutionProvider" in available_providers:
-        return f"CPU Fallback ({cpu_name})"
-    return f"CPU ({cpu_name})"
+        return _format_gpu_label(gpu) if gpu else "CUDA GPU"
+    return "CPU Mode"
+
+
+def _human_detection_label(raw_label: str) -> str:
+    if raw_label == "hazard_zone_intrusion":
+        return "Foreign Object"
+    return raw_label.replace("_", " ").title()
 
 
 def _encode_preview_jpeg(
@@ -100,7 +123,8 @@ def _encode_preview_jpeg(
     fusion_state: FusionState,
     detections_boxes: list[tuple[str, float, tuple[float, float, float, float]]],
 ) -> tuple[str, int, int]:
-    """Resize to <= max_width, annotate real detections/ROI, and JPEG-encode."""
+    """Resize to <= max_width, annotate real detections cleanly, and JPEG-encode."""
+    del stream_id, fusion_state
     orig_h, orig_w = frame_bgr.shape[:2]
     target_w = min(orig_w, max_width)
     scale = target_w / float(orig_w)
@@ -112,47 +136,55 @@ def _encode_preview_jpeg(
         else frame_bgr.copy()
     )
 
-    sx1, sy1, sx2, sy2 = SAFETY_ZONE_XYXY
-    roi_color = (38, 38, 220) if fusion_state == "ALERT" else (199, 132, 2)
-    cv2.rectangle(
-        canvas,
-        (int(sx1 * scale), int(sy1 * scale)),
-        (int(sx2 * scale), int(sy2 * scale)),
-        roi_color,
-        1,
-    )
-
     for label, conf, (bx1, by1, bx2, by2) in detections_boxes:
         p1 = (int(bx1 * scale), int(by1 * scale))
         p2 = (int(bx2 * scale), int(by2 * scale))
-        cv2.rectangle(canvas, p1, p2, (38, 38, 220), 2)
+        cv2.rectangle(canvas, p1, p2, (12, 88, 234), 2)
+        tag = f"{_human_detection_label(label)} {int(round(conf * 100))}%"
+        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.38, 1)
+        ty = max(th + 6, p1[1] - 4)
+        cv2.rectangle(canvas, (p1[0], ty - th - 5), (p1[0] + tw + 8, ty + 3), (12, 88, 234), -1)
         cv2.putText(
             canvas,
-            f"{label} {conf:.2f}",
-            (p1[0], max(12, p1[1] - 4)),
+            tag,
+            (p1[0] + 4, ty - 1),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.42,
-            (38, 38, 220),
+            0.38,
+            (255, 255, 255),
             1,
             cv2.LINE_AA,
         )
 
-    cv2.putText(
-        canvas,
-        f"{stream_id} [{fusion_state}]",
-        (8, target_h - 10),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.48,
-        (15, 23, 42),
-        1,
-        cv2.LINE_AA,
-    )
-
-    ok, buf = cv2.imencode(".jpg", canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 72])
+    ok, buf = cv2.imencode(".jpg", canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 76])
     if not ok:
         raise RuntimeError("Failed to encode throttled preview JPEG")
     b64 = base64.b64encode(buf.tobytes()).decode("ascii")
     return b64, target_w, target_h
+
+
+def _classify_incident(
+    triggers: list[str], zone_name: str
+) -> tuple[IncidentCause, str]:
+    has_vision = (
+        "vision_zone_intrusion" in triggers or "vision_yolo_hazard" in triggers
+    )
+    has_audio = (
+        "audio_spectral_spike" in triggers or "audio_autoencoder_anomaly" in triggers
+    )
+    if has_vision:
+        return (
+            "visual_obstacle",
+            f"Obstacle detected in {zone_name} → Robot paused, 1 snapshot sent",
+        )
+    if has_audio:
+        return (
+            "motor_vibration",
+            f"Abnormal motor vibration in {zone_name} → Robot paused, 1 snapshot sent",
+        )
+    return (
+        "safety_hold",
+        f"Safety hold active in {zone_name} → Monitoring at 15 FPS",
+    )
 
 
 class LiveBenchManager:
@@ -174,7 +206,12 @@ class LiveBenchManager:
 
         self._running = False
         self._stop_event = threading.Event()
+        self._emit_stopped_broadcast = True
         self._worker_thread: threading.Thread | None = None
+        self._active_testbed: SyntheticMultiStreamTestbed | None = None
+        self._active_loop_start_ns: int = 0
+        self._pending_clear_streams: set[str] = set()
+        self._pending_wake_streams: set[str] = set()
         self._run_id: str | None = None
         self._active_config: BenchStartRequest | None = None
         self._started_ns: int = 0
@@ -182,6 +219,8 @@ class LiveBenchManager:
         self._last_telemetry: TelemetryMessage | None = None
         self._last_summary: BenchmarkRunSummary | None = None
         self._live_runs: list[BenchmarkRunSummary] = []
+        self._incidents: deque[IncidentRecord] = deque(maxlen=40)
+        self._incident_jpegs: dict[str, bytes] = {}
 
         self._sub_lock = threading.Lock()
         self._subscribers: set[_Subscriber] = set()
@@ -218,6 +257,18 @@ class LiveBenchManager:
                 self._probed_device,
                 bool(self._detectors),
                 self._probed_model_path,
+            )
+
+        fp16_path = self.models_dir / "yolov8n_fp16.onnx"
+        if fp16_path.exists() and "CUDAExecutionProvider" in self._available_providers:
+            detector = self._get_detector("fp16")
+            return (
+                detector.active_provider,
+                self._probed_device or _resolve_device_name(
+                    detector.active_provider, self._available_providers
+                ),
+                True,
+                detector.model_path.name,
             )
 
         fp32_path = self.models_dir / "yolov8n_fp32.onnx"
@@ -282,16 +333,18 @@ class LiveBenchManager:
 
     def start(self, config: BenchStartRequest) -> BenchStatusResponse:
         if self._running:
-            self.stop()
+            self.stop(emit_stopped=False)
 
         with self._lock:
             detector = self._get_detector(config.precision)
             self._stop_event.clear()
+            self._emit_stopped_broadcast = True
             self._running = True
             self._run_id = str(uuid4())
             self._active_config = config
             self._started_ns = time.perf_counter_ns()
             self._frames_processed = 0
+            self._last_telemetry = None
             self._worker_thread = threading.Thread(
                 target=self._run_loop,
                 args=(self._run_id, config, detector),
@@ -301,11 +354,12 @@ class LiveBenchManager:
             self._worker_thread.start()
         return self.status()
 
-    def stop(self) -> BenchStatusResponse:
+    def stop(self, emit_stopped: bool = True) -> BenchStatusResponse:
         worker: threading.Thread | None = None
         with self._lock:
             if not self._running:
                 return self._status_unlocked()
+            self._emit_stopped_broadcast = emit_stopped
             self._stop_event.set()
             worker = self._worker_thread
 
@@ -315,7 +369,50 @@ class LiveBenchManager:
         with self._lock:
             self._running = False
             self._worker_thread = None
+            self._active_testbed = None
+            self._emit_stopped_broadcast = True
             return self._status_unlocked()
+
+    def inject_fault(self, req: BenchInjectFaultRequest) -> dict[str, object]:
+        with self._lock:
+            if not self._running or self._active_testbed is None:
+                raise RuntimeError("Live workcell monitor is not running.")
+            now_sim_time = max(0.0, (time.perf_counter_ns() - self._active_loop_start_ns) / 1e9)
+            ok = self._active_testbed.inject_fault(
+                stream_id=req.stream_id,
+                fault_type=req.fault_type,
+                now_sim_time=now_sim_time,
+                duration_sec=req.duration_sec,
+            )
+            if not ok:
+                raise ValueError(f"Camera {req.stream_id} is not active in the current run.")
+            if req.fault_type == "clear":
+                self._pending_clear_streams.add(req.stream_id)
+            else:
+                self._pending_wake_streams.add(req.stream_id)
+            return {
+                "ok": True,
+                "stream_id": req.stream_id,
+                "fault_type": req.fault_type,
+                "duration_sec": req.duration_sec,
+            }
+
+    def _store_incident(self, record: IncidentRecord, jpeg_bytes: bytes) -> None:
+        with self._lock:
+            if len(self._incidents) == self._incidents.maxlen:
+                evicted = self._incidents[0]
+                self._incident_jpegs.pop(evicted.incident_id, None)
+            self._incidents.append(record)
+            self._incident_jpegs[record.incident_id] = jpeg_bytes
+
+    def list_incidents(self) -> IncidentsListResponse:
+        with self._lock:
+            ordered = list(reversed(self._incidents))
+        return IncidentsListResponse(incidents=ordered)
+
+    def get_incident_snapshot(self, incident_id: str) -> bytes | None:
+        with self._lock:
+            return self._incident_jpegs.get(incident_id)
 
     def _status_unlocked(self) -> BenchStatusResponse:
         provider, device_name, _, _ = self._ensure_provider_info()
@@ -406,6 +503,7 @@ class LiveBenchManager:
                 p95_total_latency_ms=0.0,
                 bandwidth=zero_bw,
                 streams=[],
+                audio_waveform=[0.0] * 32,
                 latest_event=None,
             )
 
@@ -458,6 +556,9 @@ class LiveBenchManager:
         stream_triggers: list[list[str]] = [[] for _ in range(num_streams)]
         stream_det_counts = [0 for _ in range(num_streams)]
         last_audio: list[AudioDetectionResult | None] = [None for _ in range(num_streams)]
+        stream_audio_rms = [0.0 for _ in range(num_streams)]
+        episode_incident_cause: list[IncidentCause | None] = [None for _ in range(num_streams)]
+        audio_waveform: deque[float] = deque([0.0] * 32, maxlen=32)
 
         all_decode: list[float] = []
         all_pre: list[float] = []
@@ -480,17 +581,56 @@ class LiveBenchManager:
         provider = detector.active_provider
         device_name = _resolve_device_name(provider, self._available_providers)
 
+        # Warm up CUDA context/graph on this worker thread before timing starts
+        if not self._stop_event.is_set():
+            warmup_frame = np.zeros((640, 640, 3), dtype=np.uint8)
+            detector.infer(warmup_frame)
+            detector.infer(warmup_frame)
+
         start_ns = time.perf_counter_ns()
+        with self._lock:
+            self._active_testbed = testbed
+            self._active_loop_start_ns = start_ns
+            self._pending_clear_streams.clear()
+            self._pending_wake_streams.clear()
         last_emit_ns = 0
-        last_preview_ns = 0
+        last_preview_ns = [0 for _ in range(num_streams)]
         emit_interval_ns = int(0.15 * 1e9)  # ~6.6 Hz JSON telemetry updates
-        preview_interval_ns = int((1.0 / min(config.preview_max_fps, 5.0)) * 1e9)
+        per_cam_preview_fps = min(config.preview_max_fps, 5.0 if num_streams == 1 else 4.0)
+        preview_interval_ns = int((1.0 / max(per_cam_preview_fps, 1.0)) * 1e9)
+        preview_width_cap = min(
+            config.preview_max_width, 480 if num_streams == 1 else 360
+        )
 
         try:
             while not self._stop_event.is_set():
                 now_ns = time.perf_counter_ns()
                 elapsed = (now_ns - start_ns) / 1e9
                 did_work = False
+
+                with self._lock:
+                    clear_ids = set(self._pending_clear_streams)
+                    wake_ids = set(self._pending_wake_streams)
+                    self._pending_clear_streams.clear()
+                    self._pending_wake_streams.clear()
+
+                if clear_ids or wake_ids:
+                    for idx, stream in enumerate(testbed.streams):
+                        if stream.stream_id in clear_ids:
+                            fusion_engines[idx].reset()
+                            stream_actions[idx] = "CONTINUE"
+                            stream_triggers[idx] = []
+                            stream_det_counts[idx] = 0
+                            episode_incident_cause[idx] = None
+                            next_audio_t[idx] = elapsed
+                            next_vision_t[idx] = elapsed
+                            last_preview_ns[idx] = 0
+                            last_emit_ns = 0
+                        elif stream.stream_id in wake_ids:
+                            next_audio_t[idx] = elapsed
+                            next_vision_t[idx] = elapsed
+                            last_preview_ns[idx] = 0
+                            last_emit_ns = 0
 
                 for idx, stream in enumerate(testbed.streams):
                     if self._stop_event.is_set():
@@ -503,6 +643,13 @@ class LiveBenchManager:
                             chunk.samples_f32, sample_rate=chunk.sample_rate
                         )
                         last_audio[idx] = audio_res
+                        chunk_rms = float(
+                            np.sqrt(np.mean(np.square(chunk.samples_f32, dtype=np.float64)))
+                        )
+                        stream_audio_rms[idx] = chunk_rms
+                        if idx == 0:
+                            peak_rms = max(stream_audio_rms)
+                            audio_waveform.append(round(min(1.0, peak_rms * 2.8), 4))
                         audio_chunks_processed += 1
                         next_audio_t[idx] = max(
                             next_audio_t[idx] + audio_step_sec, elapsed + 0.01
@@ -534,6 +681,13 @@ class LiveBenchManager:
                             last_audio[idx] = audio_detectors[idx].analyze(
                                 chunk.samples_f32, sample_rate=chunk.sample_rate
                             )
+                            stream_audio_rms[idx] = float(
+                                np.sqrt(np.mean(np.square(chunk.samples_f32, dtype=np.float64)))
+                            )
+                            if idx == 0:
+                                audio_waveform.append(
+                                    round(min(1.0, max(stream_audio_rms) * 2.8), 4)
+                                )
                             audio_chunks_processed += 1
 
                         encoded = stream.get_encoded_video_frame(elapsed, frame_indices[idx])
@@ -589,23 +743,55 @@ class LiveBenchManager:
                         if fout.event.fusion_state == "ALERT":
                             alert_events += 1
                             stream_alerts[idx] += 1
+                            if fout.keyframe_jpeg_bytes:
+                                cause, summary = _classify_incident(
+                                    fout.event.triggers, stream.zone_name
+                                )
+                                prev_cause = episode_incident_cause[idx]
+                                should_record = prev_cause is None or (
+                                    prev_cause == "safety_hold" and cause != "safety_hold"
+                                )
+                                if should_record:
+                                    episode_incident_cause[idx] = cause
+                                    incident_id = fout.event.event_id
+                                    record = IncidentRecord(
+                                        incident_id=incident_id,
+                                        event_id=fout.event.event_id,
+                                        timestamp_ns=fout.event.timestamp_ns,
+                                        stream_id=stream.stream_id,
+                                        zone_name=stream.zone_name,
+                                        cause=cause,
+                                        summary=summary,
+                                        recommended_action_code=fout.event.recommended_action_code,
+                                        triggers=list(fout.event.triggers),
+                                        payload_bytes=fout.event.payload_bytes,
+                                        keyframe_bytes=len(fout.keyframe_jpeg_bytes),
+                                        snapshot_url=f"/api/bench/incidents/{incident_id}/snapshot",
+                                    )
+                                    self._store_incident(record, fout.keyframe_jpeg_bytes)
+                                    self._broadcast(
+                                        IncidentEventMessage(incident=record).model_dump()
+                                    )
+                        else:
+                            episode_incident_cause[idx] = None
 
                         with self._lock:
                             self._frames_processed = frames_processed
 
-                        # Throttled preview JPEG (<= 5 FPS, max 480px width) on stream 0
+                        # Throttled preview JPEG (<= 5 FPS, max 480px width) per active stream
                         preview_now = time.perf_counter_ns()
                         if (
                             config.include_preview
-                            and idx == 0
-                            and (preview_now - last_preview_ns) >= preview_interval_ns
+                            and (preview_now - last_preview_ns[idx]) >= preview_interval_ns
                         ):
                             boxes = [
-                                (d.label, d.conf, d.bbox_xyxy) for d in fout.event.detections
+                                (d.label, d.conf, d.bbox_xyxy)
+                                for d in fout.event.detections
+                                if d.label in ("hazard_zone_intrusion", "person")
                             ]
                             jpeg_b64, pw, ph = _encode_preview_jpeg(
                                 frame_bgr=frame_bgr,
-                                max_width=min(config.preview_max_width, 480),
+                                max_width=preview_width_cap,
                                 stream_id=stream.stream_id,
                                 fusion_state=fout.event.fusion_state,
                                 detections_boxes=boxes,
@@ -619,7 +805,7 @@ class LiveBenchManager:
                                 jpeg_b64=jpeg_b64,
                             )
                             self._broadcast(preview_msg.model_dump())
-                            last_preview_ns = preview_now
+                            last_preview_ns[idx] = preview_now
 
                         now_after = (time.perf_counter_ns() - start_ns) / 1e9
                         next_vision_t[idx] = now_after + (1.0 / fout.target_vision_fps)
@@ -645,6 +831,7 @@ class LiveBenchManager:
                     stream_states = [
                         StreamLiveState(
                             stream_id=stream.stream_id,
+                            zone_name=stream.zone_name,
                             fusion_state=fusion_engines[i].state,
                             target_vision_fps=fusion_engines[i].target_vision_fps,
                             frames_processed=stream_frames[i],
@@ -676,6 +863,7 @@ class LiveBenchManager:
                         p95_total_latency_ms=p95_total,
                         bandwidth=bandwidth.compute_metrics(window_sec=actual_elapsed),
                         streams=stream_states,
+                        audio_waveform=list(audio_waveform),
                         latest_event=latest_event,
                     )
                     with self._lock:
@@ -737,14 +925,19 @@ class LiveBenchManager:
                 p95_total_latency_ms=final_p95,
                 bandwidth=final_bw,
                 streams=[],
+                audio_waveform=[0.0] * 32,
                 latest_event=latest_event,
             )
+            emit_stopped = True
             with self._lock:
                 self._running = False
+                self._active_testbed = None
                 self._last_summary = summary
                 self._last_telemetry = stopped_msg
+                emit_stopped = self._emit_stopped_broadcast
                 if frames_processed > 0:
                     self._live_runs.append(summary)
                     if len(self._live_runs) > 20:
                         self._live_runs = self._live_runs[-20:]
-            self._broadcast(stopped_msg.model_dump())
+            if emit_stopped:
+                self._broadcast(stopped_msg.model_dump())

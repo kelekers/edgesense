@@ -68,33 +68,79 @@ def test_synthetic_testbed_determinism_and_anomalies() -> None:
     tb_a = SyntheticMultiStreamTestbed(num_streams=4, seed=42)
     tb_b = SyntheticMultiStreamTestbed(num_streams=4, seed=42)
     assert tb_a.stream_ids() == ["cam_01", "cam_02", "cam_03", "cam_04"]
+    assert [s.zone_name for s in tb_a.streams] == ["Zone A", "Zone B", "Zone C", "Zone D"]
 
-    # Bit-identical reproducibility across identical seeds
-    enc_a = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=1.5, frame_index=0)
-    enc_b = tb_b.streams[0].get_encoded_video_frame(sim_time_sec=1.5, frame_index=0)
+    # Bit-identical reproducibility across identical seeds (t=4.2s -> Zone A visual anomaly)
+    enc_a = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=4.2, frame_index=0)
+    enc_b = tb_b.streams[0].get_encoded_video_frame(sim_time_sec=4.2, frame_index=0)
     assert enc_a.jpeg_bytes == enc_b.jpeg_bytes
     assert enc_a.ground_truth_visual_anomaly is True
+    assert enc_a.zone_name == "Zone A"
+
+    # Independent zones: while Zone A alerts at t=4.2s, Zones B/C/D remain normal
+    for other_stream in tb_a.streams[1:]:
+        other_enc = other_stream.get_encoded_video_frame(sim_time_sec=4.2, frame_index=0)
+        assert other_enc.ground_truth_visual_anomaly is False
+        assert other_enc.ground_truth_audio_anomaly is False
 
     frame_hazard, decode_ms = decode_video_frame(enc_a)
     assert frame_hazard.shape == (640, 640, 3)
     assert frame_hazard.dtype == np.uint8
     assert decode_ms > 0.0
 
-    # Real pixel-level ROI check detects scheduled hazard and stays false on normal frame
+    # Real pixel-level ROI check detects scheduled hazard tightly around obstacle (not full zone border)
     is_hazard, occ, bbox = detect_roi_hazard_intrusion(frame_hazard)
     assert is_hazard is True
     assert occ > 0.02
     assert bbox is not None
+    bx1, by1, bx2, by2 = bbox
+    assert (bx2 - bx1) < 160.0 and (by2 - by1) < 160.0
 
-    enc_normal = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=0.2, frame_index=1)
+    enc_normal = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=0.5, frame_index=1)
     assert enc_normal.ground_truth_visual_anomaly is False
+    assert enc_normal.ground_truth_audio_anomaly is False
     frame_normal, _ = decode_video_frame(enc_normal)
     is_hazard_norm, _, _ = detect_roi_hazard_intrusion(frame_normal)
     assert is_hazard_norm is False
 
-    # Audio determinism
-    aud_a = tb_a.streams[0].get_audio_chunk(sim_time_sec=0.85, duration_sec=0.1)
-    aud_b = tb_b.streams[0].get_audio_chunk(sim_time_sec=0.85, duration_sec=0.1)
+    # Audio-only motor fault frame (t=15.2s on Zone A) must not false-trigger visual ROI hazard
+    enc_audio_only = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=15.2, frame_index=2)
+    assert enc_audio_only.ground_truth_visual_anomaly is False
+    assert enc_audio_only.ground_truth_audio_anomaly is True
+    frame_audio_only, _ = decode_video_frame(enc_audio_only)
+    assert detect_roi_hazard_intrusion(frame_audio_only)[0] is False
+
+    # Realistic duty cycle across Zone A's 22s cycle: ~76% NORMAL, alternating visual & audio events
+    s0 = tb_a.streams[0]
+    samples = [i * 0.25 for i in range(88)]
+    normal_cnt = sum(
+        1
+        for t in samples
+        if not s0.is_visual_anomaly_scheduled(t) and not s0.is_audio_anomaly_scheduled(t)
+    )
+    visual_cnt = sum(1 for t in samples if s0.is_visual_anomaly_scheduled(t))
+    audio_cnt = sum(1 for t in samples if s0.is_audio_anomaly_scheduled(t))
+    assert 0.70 <= normal_cnt / len(samples) <= 0.85
+    assert visual_cnt > 0 and audio_cnt > 0
+
+    # Manual dynamic fault injection & clear on Zone B (cam_02) at normal t=0.5s
+    assert tb_a.inject_fault("cam_02", "visual_obstacle", now_sim_time=0.5, duration_sec=2.0)
+    enc_inj = tb_a.streams[1].get_encoded_video_frame(sim_time_sec=1.0, frame_index=3)
+    assert enc_inj.ground_truth_visual_anomaly is True
+    assert detect_roi_hazard_intrusion(decode_video_frame(enc_inj)[0])[0] is True
+    assert tb_a.inject_fault("cam_02", "clear", now_sim_time=1.0)
+    enc_cleared_manual = tb_a.streams[1].get_encoded_video_frame(sim_time_sec=1.1, frame_index=4)
+    assert enc_cleared_manual.ground_truth_visual_anomaly is False
+
+    # Clear also suppresses an active scheduled anomaly window cleanly on Zone A (t=4.2s in [3.5, 6.1))
+    assert tb_a.inject_fault("cam_01", "clear", now_sim_time=4.2)
+    enc_cleared_sched = tb_a.streams[0].get_encoded_video_frame(sim_time_sec=4.5, frame_index=5)
+    assert enc_cleared_sched.ground_truth_visual_anomaly is False
+    assert detect_roi_hazard_intrusion(decode_video_frame(enc_cleared_sched)[0])[0] is False
+
+    # Audio determinism (t=15.2s -> scheduled motor vibration spike on Zone A)
+    aud_a = tb_a.streams[0].get_audio_chunk(sim_time_sec=15.2, duration_sec=0.1)
+    aud_b = tb_b.streams[0].get_audio_chunk(sim_time_sec=15.2, duration_sec=0.1)
     assert aud_a.sample_rate == 16_000
     assert len(aud_a.samples_f32) == 1600
     assert aud_a.pcm_int16_bytes == aud_b.pcm_int16_bytes
@@ -113,11 +159,15 @@ def test_audio_detector_mode_a_and_mode_b_interface() -> None:
         assert res.is_anomaly is False
         assert res.process_ms > 0.0
 
-    # Scheduled spectral spike chunk (t = 0.8s)
-    spike_res = detector.analyze(stream.get_audio_chunk(0.8, 0.1).samples_f32, 16_000)
+    # Scheduled spectral spike chunk (t = 15.2s on Zone A)
+    spike_res = detector.analyze(stream.get_audio_chunk(15.2, 0.1).samples_f32, 16_000)
     assert spike_res.is_anomaly is True
     assert "audio_spectral_spike" in spike_res.triggers
     assert spike_res.metrics.anomaly_score >= 3.0
+
+    # Immediately recovers to normal once vibration event ends (t = 18.0s)
+    recover_res = detector.analyze(stream.get_audio_chunk(18.0, 0.1).samples_f32, 16_000)
+    assert recover_res.is_anomaly is False
 
     # Mode B stub interface fails cleanly when unconfigured
     ae_detector = create_audio_detector("autoencoder")
@@ -154,8 +204,8 @@ def test_fusion_state_machine_transitions_and_burst_window() -> None:
     assert out_normal.keyframe_jpeg_bytes is None
     assert out_normal.event.payload_bytes == len(out_normal.json_bytes)
 
-    # Trigger ALERT via audio spike
-    spike_audio = audio_det.analyze(stream.get_audio_chunk(0.8, 0.1).samples_f32, 16_000)
+    # Trigger ALERT via audio spike (t = 15.2s on Zone A)
+    spike_audio = audio_det.analyze(stream.get_audio_chunk(15.2, 0.1).samples_f32, 16_000)
     t_alert_ns = t0_ns + 500_000_000
     out_alert = fusion.step(
         timestamp_ns=t_alert_ns,
@@ -251,9 +301,9 @@ def test_real_onnx_pipeline_non_zero_timings() -> None:
     audio_det = DspAudioAnomalyDetector()
     fusion = CrossModalFusionEngine(stream.stream_id)
 
-    frame_bgr, decode_ms = decode_video_frame(stream.get_encoded_video_frame(1.5, 0))
+    frame_bgr, decode_ms = decode_video_frame(stream.get_encoded_video_frame(4.2, 0))
     yolo_res = detector.infer(frame_bgr)
-    audio_res = audio_det.analyze(stream.get_audio_chunk(1.5, 0.1).samples_f32, 16_000)
+    audio_res = audio_det.analyze(stream.get_audio_chunk(4.2, 0.1).samples_f32, 16_000)
     roi_hazard, _, roi_bbox = detect_roi_hazard_intrusion(frame_bgr)
     fusion_out = fusion.step(
         timestamp_ns=time.time_ns(),
