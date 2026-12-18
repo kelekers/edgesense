@@ -1,0 +1,29 @@
+﻿# === Python ===
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# === Node / Frontend ===
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.log
+
+# === Models & Heavy Media Samples ===
+models/*.pt
+models/*.onnx
+models/*.engine
+data/samples/*.mp4
+data/samples/*.avi
+data/samples/*.wav
+
+# === OS & IDE ===
+.DS_Store
+Thumbs.db
+.vscode/
+.env
+.env.local
