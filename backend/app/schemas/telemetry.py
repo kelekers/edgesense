@@ -103,6 +103,13 @@ class SemanticEventPayload(BaseModel):
         return current, encoded
 
 
+class StreamStateDurations(BaseModel):
+    """Wall-clock seconds a stream spent in NORMAL and ALERT fusion states."""
+
+    normal_sec: float = Field(ge=0.0)
+    alert_sec: float = Field(ge=0.0)
+
+
 class BenchmarkRunSummary(BaseModel):
     """Empirical metrics collected for a single stream-count benchmark run."""
 
@@ -117,10 +124,17 @@ class BenchmarkRunSummary(BaseModel):
     audio_chunks_processed: int = Field(ge=0)
     events_emitted: int = Field(ge=0)
     alert_events: int = Field(ge=0)
+    alert_event_share: float | None = Field(default=None, ge=0.0, le=1.0)
     achieved_total_fps: float = Field(ge=0.0)
     achieved_per_stream_fps: float = Field(ge=0.0)
     mean_latency_ms: StageLatencyMs
+    p50_total_latency_ms: float | None = Field(default=None, ge=0.0)
     p95_total_latency_ms: float = Field(ge=0.0)
+    p99_total_latency_ms: float | None = Field(default=None, ge=0.0)
+    overdue_frames: int = Field(default=0, ge=0)
+    stream_state_seconds: dict[str, StreamStateDurations] = Field(default_factory=dict)
+    keyframes_sent: int = Field(default=0, ge=0)
+    keyframe_bytes_sent: int = Field(default=0, ge=0)
     bandwidth: BandwidthMetrics
 
 

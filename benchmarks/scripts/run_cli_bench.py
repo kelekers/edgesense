@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 import time
 from datetime import datetime, timezone
@@ -30,6 +31,7 @@ from backend.app.schemas.telemetry import (
     BenchmarkRunSummary,
     EmpiricalBenchmarkReport,
     StageLatencyMs,
+    StreamStateDurations,
 )
 
 
@@ -60,6 +62,7 @@ def run_single_config(
     audio_step_sec = 0.1
     next_audio_t = [0.0 for _ in range(num_streams)]
     next_vision_t = [0.0 for _ in range(num_streams)]
+    scheduled_period = [1.0 / eng.target_vision_fps for eng in fusion_engines]
     frame_indices = [0 for _ in range(num_streams)]
     last_audio: list[AudioDetectionResult | None] = [None for _ in range(num_streams)]
 
@@ -70,9 +73,12 @@ def run_single_config(
     total_times: list[float] = []
 
     frames_processed = 0
+    overdue_frames = 0
     audio_chunks_processed = 0
     events_emitted = 0
     alert_events = 0
+    keyframes_sent = 0
+    keyframe_bytes_sent = 0
 
     # Execute unmeasured warmup iterations so GPU clocks & CUDA Graphs stabilize before timing
     if warmup_iterations > 0:
@@ -80,6 +86,19 @@ def run_single_config(
 
     start_ns = time.perf_counter_ns()
     deadline_ns = start_ns + int(duration_sec * 1e9)
+    stream_state: list[str] = [eng.state for eng in fusion_engines]
+    stream_state_since_ns: list[int] = [start_ns for _ in range(num_streams)]
+    stream_normal_ns: list[int] = [0 for _ in range(num_streams)]
+    stream_alert_ns: list[int] = [0 for _ in range(num_streams)]
+
+    def _record_state_transition(idx: int, new_state: str, at_ns: int) -> None:
+        delta_ns = max(0, at_ns - stream_state_since_ns[idx])
+        if stream_state[idx] == "ALERT":
+            stream_alert_ns[idx] += delta_ns
+        else:
+            stream_normal_ns[idx] += delta_ns
+        stream_state[idx] = new_state
+        stream_state_since_ns[idx] = at_ns
 
     while True:
         now_ns = time.perf_counter_ns()
@@ -108,17 +127,27 @@ def run_single_config(
                         audio_result=audio_res,
                         detections=[],
                     )
+                    _record_state_transition(idx, fout.event.fusion_state, time.perf_counter_ns())
+                    kf_bytes = len(fout.keyframe_jpeg_bytes) if fout.keyframe_jpeg_bytes else 0
+                    if kf_bytes > 0:
+                        keyframes_sent += 1
+                        keyframe_bytes_sent += kf_bytes
                     bandwidth.record_payload(
                         json_bytes=len(fout.json_bytes),
-                        keyframe_bytes=len(fout.keyframe_jpeg_bytes or b""),
+                        keyframe_bytes=kf_bytes,
                     )
                     events_emitted += 1
                     if fout.event.fusion_state == "ALERT":
                         alert_events += 1
                     next_vision_t[idx] = min(next_vision_t[idx], elapsed)
+                    scheduled_period[idx] = 1.0 / fout.target_vision_fps
 
             if elapsed >= next_vision_t[idx]:
                 did_work = True
+                actual_start_t = (time.perf_counter_ns() - start_ns) / 1e9
+                if (actual_start_t - next_vision_t[idx]) > scheduled_period[idx]:
+                    overdue_frames += 1
+
                 if last_audio[idx] is None:
                     chunk = stream.get_audio_chunk(elapsed, duration_sec=audio_step_sec)
                     last_audio[idx] = audio_detectors[idx].analyze(
@@ -142,10 +171,15 @@ def run_single_config(
                     roi_hazard_bbox=roi_bbox,
                     frame_bgr=frame_bgr,
                 )
+                _record_state_transition(idx, fout.event.fusion_state, time.perf_counter_ns())
                 stage_fusion_ms = fout.fusion_ms + roi_ms
+                kf_bytes = len(fout.keyframe_jpeg_bytes) if fout.keyframe_jpeg_bytes else 0
+                if kf_bytes > 0:
+                    keyframes_sent += 1
+                    keyframe_bytes_sent += kf_bytes
                 bandwidth.record_payload(
                     json_bytes=len(fout.json_bytes),
-                    keyframe_bytes=len(fout.keyframe_jpeg_bytes or b""),
+                    keyframe_bytes=kf_bytes,
                 )
 
                 decode_times.append(decode_ms)
@@ -163,7 +197,9 @@ def run_single_config(
                     alert_events += 1
 
                 now_after = (time.perf_counter_ns() - start_ns) / 1e9
-                next_vision_t[idx] = now_after + (1.0 / fout.target_vision_fps)
+                period_sec = 1.0 / fout.target_vision_fps
+                next_vision_t[idx] = now_after + period_sec
+                scheduled_period[idx] = period_sec
 
         if not did_work:
             next_due = min(min(next_audio_t), min(next_vision_t))
@@ -171,14 +207,28 @@ def run_single_config(
             if sleep_sec > 0.0:
                 time.sleep(sleep_sec)
 
-    actual_duration = max((time.perf_counter_ns() - start_ns) / 1e9, 1e-6)
+    end_ns = time.perf_counter_ns()
+    actual_duration = max((end_ns - start_ns) / 1e9, 1e-6)
+    for idx in range(num_streams):
+        _record_state_transition(idx, stream_state[idx], end_ns)
+
     mean_latency = StageLatencyMs(
         decode_ms=round(float(np.mean(decode_times)) if decode_times else 0.0, 3),
         preprocess_ms=round(float(np.mean(preprocess_times)) if preprocess_times else 0.0, 3),
         infer_ms=round(float(np.mean(infer_times)) if infer_times else 0.0, 3),
         fusion_ms=round(float(np.mean(fusion_times)) if fusion_times else 0.0, 3),
     )
+    p50_total = round(float(np.percentile(total_times, 50)) if total_times else 0.0, 3)
     p95_total = round(float(np.percentile(total_times, 95)) if total_times else 0.0, 3)
+    p99_total = round(float(np.percentile(total_times, 99)) if total_times else 0.0, 3)
+    alert_share = round(alert_events / events_emitted, 4) if events_emitted > 0 else 0.0
+    stream_state_seconds = {
+        stream.stream_id: StreamStateDurations(
+            normal_sec=round(stream_normal_ns[idx] / 1e9, 3),
+            alert_sec=round(stream_alert_ns[idx] / 1e9, 3),
+        )
+        for idx, stream in enumerate(testbed.streams)
+    }
     total_fps = frames_processed / actual_duration
     bw_metrics = bandwidth.compute_metrics(window_sec=actual_duration)
 
@@ -193,10 +243,17 @@ def run_single_config(
         audio_chunks_processed=audio_chunks_processed,
         events_emitted=events_emitted,
         alert_events=alert_events,
+        alert_event_share=alert_share,
         achieved_total_fps=round(total_fps, 2),
         achieved_per_stream_fps=round(total_fps / num_streams, 2),
         mean_latency_ms=mean_latency,
+        p50_total_latency_ms=p50_total,
         p95_total_latency_ms=p95_total,
+        p99_total_latency_ms=p99_total,
+        overdue_frames=overdue_frames,
+        stream_state_seconds=stream_state_seconds,
+        keyframes_sent=keyframes_sent,
+        keyframe_bytes_sent=keyframe_bytes_sent,
         bandwidth=bw_metrics,
     )
 
@@ -219,7 +276,9 @@ def save_results(report: EmpiricalBenchmarkReport, output_dir: Path) -> tuple[Pa
         "model_precision",
         "execution_provider",
         "frames_processed",
+        "events_emitted",
         "alert_events",
+        "alert_event_share",
         "achieved_total_fps",
         "achieved_per_stream_fps",
         "decode_ms",
@@ -227,7 +286,13 @@ def save_results(report: EmpiricalBenchmarkReport, output_dir: Path) -> tuple[Pa
         "infer_ms",
         "fusion_ms",
         "total_ms",
+        "p50_total_latency_ms",
         "p95_total_latency_ms",
+        "p99_total_latency_ms",
+        "overdue_frames",
+        "keyframes_sent",
+        "keyframe_bytes_sent",
+        "stream_state_seconds",
         "raw_video_bps",
         "encoded_h264_est_bps",
         "raw_audio_bps",
@@ -243,7 +308,9 @@ def save_results(report: EmpiricalBenchmarkReport, output_dir: Path) -> tuple[Pa
             "model_precision": r.model_precision,
             "execution_provider": r.execution_provider,
             "frames_processed": r.frames_processed,
+            "events_emitted": r.events_emitted,
             "alert_events": r.alert_events,
+            "alert_event_share": r.alert_event_share,
             "achieved_total_fps": r.achieved_total_fps,
             "achieved_per_stream_fps": r.achieved_per_stream_fps,
             "decode_ms": r.mean_latency_ms.decode_ms,
@@ -251,7 +318,16 @@ def save_results(report: EmpiricalBenchmarkReport, output_dir: Path) -> tuple[Pa
             "infer_ms": r.mean_latency_ms.infer_ms,
             "fusion_ms": r.mean_latency_ms.fusion_ms,
             "total_ms": round(r.mean_latency_ms.total_ms, 3),
+            "p50_total_latency_ms": r.p50_total_latency_ms,
             "p95_total_latency_ms": r.p95_total_latency_ms,
+            "p99_total_latency_ms": r.p99_total_latency_ms,
+            "overdue_frames": r.overdue_frames,
+            "keyframes_sent": r.keyframes_sent,
+            "keyframe_bytes_sent": r.keyframe_bytes_sent,
+            "stream_state_seconds": json.dumps(
+                {k: v.model_dump() for k, v in r.stream_state_seconds.items()},
+                separators=(",", ":"),
+            ),
             "raw_video_bps": r.bandwidth.raw_video_bps,
             "encoded_h264_est_bps": r.bandwidth.encoded_h264_est_bps,
             "raw_audio_bps": r.bandwidth.raw_audio_bps,
@@ -299,6 +375,31 @@ def print_summary_table(report: EmpiricalBenchmarkReport) -> None:
             f"{bw.reduction_pct:>7.3f}% | {bw.h264_reduction_pct:>8.2f}%"
         )
     print(sep)
+
+    ext_header = (
+        f"{'Streams':>7} | {'P50 ms':>7} | {'P95 ms':>7} | {'P99 ms':>7} | "
+        f"{'Overdue':>7} | {'Alert%':>7} | {'KF Cnt':>6} | {'KF Bytes':>9} | "
+        f"{'Per-Stream NORMAL / ALERT (s)'}"
+    )
+    ext_sep = "-" * max(len(ext_header), 118)
+    print("\nExtended Telemetry Summary (Percentiles, Scheduling, States & Keyframes)")
+    print(ext_sep)
+    print(ext_header)
+    print(ext_sep)
+    for r in report.runs:
+        p50 = r.p50_total_latency_ms or 0.0
+        p99 = r.p99_total_latency_ms or 0.0
+        share_pct = (r.alert_event_share or 0.0) * 100.0
+        state_str = ", ".join(
+            f"{sid}:{dur.normal_sec:.2f}s/{dur.alert_sec:.2f}s"
+            for sid, dur in r.stream_state_seconds.items()
+        )
+        print(
+            f"{r.num_streams:>7d} | {p50:>7.2f} | {r.p95_total_latency_ms:>7.2f} | "
+            f"{p99:>7.2f} | {r.overdue_frames:>7d} | {share_pct:>6.2f}% | "
+            f"{r.keyframes_sent:>6d} | {r.keyframe_bytes_sent:>9d} | {state_str}"
+        )
+    print(ext_sep)
 
 
 def main() -> None:

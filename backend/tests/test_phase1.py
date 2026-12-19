@@ -359,4 +359,21 @@ def test_detector_warmup_and_cli_benchmark_runner_defaults() -> None:
     assert summary.measurement_source == "empirical_local"
     assert summary.frames_processed >= 1
     assert summary.mean_latency_ms.infer_ms > 0.0
+    assert summary.p50_total_latency_ms is not None
+    assert summary.p99_total_latency_ms is not None
+    assert (
+        0.0
+        < summary.p50_total_latency_ms
+        <= summary.p95_total_latency_ms
+        <= summary.p99_total_latency_ms
+    )
+    assert summary.overdue_frames >= 0
+    assert "cam_01" in summary.stream_state_seconds
+    cam01 = summary.stream_state_seconds["cam_01"]
+    assert cam01.normal_sec + cam01.alert_sec == pytest.approx(summary.duration_sec, abs=0.05)
+    assert summary.alert_event_share == pytest.approx(
+        round(summary.alert_events / summary.events_emitted, 4)
+    )
+    assert summary.keyframes_sent >= 0
+    assert summary.keyframe_bytes_sent == summary.bandwidth.keyframe_bytes_sent
     assert summary.bandwidth.raw_video_bps > summary.bandwidth.filtered_edge_bps > 0.0

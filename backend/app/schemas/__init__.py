@@ -23,6 +23,7 @@ from .telemetry import (
     FusionState,
     SemanticEventPayload,
     StageLatencyMs,
+    StreamStateDurations,
 )
 
 __all__ = [
@@ -46,4 +47,5 @@ __all__ = [
     "ResolutionPreset",
     "SemanticEventPayload",
     "StageLatencyMs",
+    "StreamStateDurations",
 ]

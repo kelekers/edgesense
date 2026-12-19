@@ -68,6 +68,11 @@ export interface SemanticEventPayload {
   payload_bytes: number;
 }
 
+export interface StreamStateDurations {
+  normal_sec: number;
+  alert_sec: number;
+}
+
 export interface BenchmarkRunSummary {
   measurement_source: 'empirical_local';
   num_streams: number;
@@ -80,10 +85,17 @@ export interface BenchmarkRunSummary {
   audio_chunks_processed: number;
   events_emitted: number;
   alert_events: number;
+  alert_event_share?: number | null;
   achieved_total_fps: number;
   achieved_per_stream_fps: number;
   mean_latency_ms: StageLatencyMs;
+  p50_total_latency_ms?: number | null;
   p95_total_latency_ms: number;
+  p99_total_latency_ms?: number | null;
+  overdue_frames?: number;
+  stream_state_seconds?: Record<string, StreamStateDurations>;
+  keyframes_sent?: number;
+  keyframe_bytes_sent?: number;
   bandwidth: BandwidthMetrics;
 }
 
