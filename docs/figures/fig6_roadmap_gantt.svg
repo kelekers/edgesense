@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="520" viewBox="0 0 1180 520">
+  <defs>
+    <style>
+      .sans { font-family: 'Google Sans Flex', 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif; }
+      .mono { font-family: 'Google Sans Flex', 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif; font-variant-numeric: tabular-nums; }
+    </style>
+    <pattern id="hatchEid" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#FFFBEB"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#D97706" stroke-opacity="0.28" stroke-width="2"/>
+    </pattern>
+    <pattern id="hatchMid" width="8" height="8" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#FEF2F2"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#DC2626" stroke-opacity="0.24" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="1180" height="520" fill="#FFFFFF"/>
+  <text x="24" y="34" class="sans" font-size="17" font-weight="700" fill="#14223B">Project Roadmap: Four-Week Concept Sprint &amp; Leipzig Hardware Trials (2027)</text>
+  
+  <rect x="854" y="18" width="14" height="12" rx="2" fill="url(#hatchEid)" stroke="#D97706" stroke-width="1"/>
+  <text x="873" y="28" class="sans" font-size="10" fill="#4E5D78">Eid break</text>
+  <rect x="932" y="18" width="14" height="12" rx="2" fill="url(#hatchMid)" stroke="#DC2626" stroke-width="1"/>
+  <text x="951" y="28" class="sans" font-size="10" fill="#4E5D78">Midterms</text>
+  <polygon points="1018,17 1025,24 1018,31 1011,24" fill="#F26522" stroke="#FFFFFF" stroke-width="1.2"/>
+  <text x="1031" y="28" class="sans" font-size="10" font-weight="600" fill="#14223B">Milestone / Deliverable</text>
+  <rect x="312.0" y="72" width="558.0" height="28" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+  <text x="591.0" y="90" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#1D4ED8">Stage 1 · Concept Sprint (Mar 8 – Apr 7, 2027 · ROS 2 / Gazebo Simulation)</text>
+  <rect x="922.0" y="72" width="216.0" height="28" rx="6" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="1"/>
+  <text x="1030.0" y="90" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#15803D">Stage 2 · Leipzig Trials</text>
+  <text x="24" y="124" class="sans" font-size="11" font-weight="700" fill="#4E5D78">WORKSTREAM / ACTIVITY</text>
+  <rect x="312.0" y="136.0" width="558.0" height="320.0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="922.0" y="136.0" width="216.0" height="320.0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <rect x="24.0" y="200.0" width="278.0" height="64.0" fill="#F8FAFD"/>
+  <rect x="313.0" y="200.0" width="556.0" height="64.0" fill="#F8FAFD" fill-opacity="0.7"/>
+  <rect x="923.0" y="200.0" width="214.0" height="64.0" fill="#F8FAFD" fill-opacity="0.7"/>
+  <line x1="24.0" y1="200.0" x2="870.0" y2="200.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="922.0" y1="200.0" x2="1138.0" y2="200.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="24.0" y1="264.0" x2="870.0" y2="264.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="922.0" y1="264.0" x2="1138.0" y2="264.0" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="24.0" y="328.0" width="278.0" height="64.0" fill="#F8FAFD"/>
+  <rect x="313.0" y="328.0" width="556.0" height="64.0" fill="#F8FAFD" fill-opacity="0.7"/>
+  <rect x="923.0" y="328.0" width="214.0" height="64.0" fill="#F8FAFD" fill-opacity="0.7"/>
+  <line x1="24.0" y1="328.0" x2="870.0" y2="328.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="922.0" y1="328.0" x2="1138.0" y2="328.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="24.0" y1="392.0" x2="870.0" y2="392.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="922.0" y1="392.0" x2="1138.0" y2="392.0" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="348.0" y="136.0" width="126.0" height="320.0" fill="url(#hatchEid)" stroke="#D97706" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3,3"/>
+  <rect x="347.0" y="106" width="128" height="20" rx="4" fill="#FFFBEB" stroke="#D97706" stroke-width="0.9"/>
+  <text x="411.0" y="119.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" fill="#D97706">Eid break (10–16 Mar)</text>
+  <rect x="690.0" y="136.0" width="90.0" height="320.0" fill="url(#hatchMid)" stroke="#DC2626" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3,3"/>
+  <rect x="665.0" y="106" width="140" height="20" rx="4" fill="#FEF2F2" stroke="#DC2626" stroke-width="0.9"/>
+  <text x="735.0" y="119.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" fill="#DC2626">Midterms (29 Mar–2 Apr)</text>
+  <line x1="312.0" y1="136.0" x2="312.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="312.0" y1="456.0" x2="312.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="312.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Mar 8</text>
+  <line x1="456.0" y1="136.0" x2="456.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="456.0" y1="456.0" x2="456.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="456.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Mar 16</text>
+  <line x1="582.0" y1="136.0" x2="582.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="582.0" y1="456.0" x2="582.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="582.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Mar 23</text>
+  <line x1="708.0" y1="136.0" x2="708.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="708.0" y1="456.0" x2="708.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="708.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Mar 30</text>
+  <line x1="870.0" y1="136.0" x2="870.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="870.0" y1="456.0" x2="870.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="870.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Apr 7</text>
+  <line x1="922.0" y1="136.0" x2="922.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="922.0" y1="456.0" x2="922.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="922.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Sep 20</text>
+  <line x1="1030.0" y1="136.0" x2="1030.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="1030.0" y1="456.0" x2="1030.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="1030.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Sep 26</text>
+  <line x1="1138.0" y1="136.0" x2="1138.0" y2="456.0" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="1138.0" y1="456.0" x2="1138.0" y2="461.0" stroke="#4E5D78" stroke-width="1.2"/>
+  <text x="1138.0" y="475.0" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#14223B">Oct 1</text>
+  <line x1="891.0" y1="144.0" x2="891.0" y2="448.0" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="4,4"/>
+  <line x1="901.0" y1="144.0" x2="901.0" y2="448.0" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="4,4"/>
+  <rect x="874.0" y="280.0" width="44" height="32" rx="5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="896.0" y="294.0" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#4E5D78">//</text>
+  <text x="896.0" y="307.0" text-anchor="middle" class="sans" font-size="8.5" fill="#7C8BA1">5.5 mo</text>
+  <text x="32" y="161.0" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Week 1</text>
+  <rect x="136" y="148.0" width="92" height="17" rx="4" fill="#EFF6FF"/>
+  <text x="182" y="160.0" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#1D4ED8">Mar 8 – 15</text>
+  <text x="32" y="181.0" class="sans" font-size="10.2" fill="#4E5D78">Lock partner goals, fault rate &amp; BoM; rerun solver</text>
+  <rect x="314.0" y="157.0" width="140.0" height="22.0" rx="5" fill="#2563EB" fill-opacity="0.88"/>
+  <polygon points="454.0,160.5 461.5,168.0 454.0,175.5 446.5,168.0" fill="#F26522" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="465.0" y="158.0" width="132.0" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.94" stroke="#FED7AA" stroke-width="1"/>
+  <text x="531.0" y="171.8" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#14223B">Task 1 capacity sheet</text>
+  <text x="32" y="225.0" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Week 2</text>
+  <rect x="136" y="212.0" width="92" height="17" rx="4" fill="#EFF6FF"/>
+  <text x="182" y="224.0" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#1D4ED8">Mar 16 – 22</text>
+  <text x="32" y="245.0" class="sans" font-size="10.2" fill="#4E5D78">ROS 2 fusion, in-RAM PII blur &amp; escalation gate</text>
+  <rect x="458.0" y="221.0" width="122.0" height="22.0" rx="5" fill="#2563EB" fill-opacity="0.88"/>
+  <polygon points="580.0,224.5 587.5,232.0 580.0,239.5 572.5,232.0" fill="#F26522" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="591.0" y="222.0" width="136.0" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.94" stroke="#FED7AA" stroke-width="1"/>
+  <text x="659.0" y="235.8" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#14223B">Containerised pipeline</text>
+  <text x="32" y="289.0" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Week 3</text>
+  <rect x="136" y="276.0" width="92" height="17" rx="4" fill="#EFF6FF"/>
+  <text x="182" y="288.0" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#1D4ED8">Mar 23 – 29</text>
+  <text x="32" y="309.0" class="sans" font-size="10.2" fill="#4E5D78">Simulated fault tests &amp; Policy A–C sweep</text>
+  <rect x="584.0" y="285.0" width="122.0" height="22.0" rx="5" fill="#2563EB" fill-opacity="0.88"/>
+  <polygon points="706.0,288.5 713.5,296.0 706.0,303.5 698.5,296.0" fill="#F26522" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="717.0" y="286.0" width="136.0" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.94" stroke="#FED7AA" stroke-width="1"/>
+  <text x="785.0" y="299.8" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#14223B">Data-reduction report</text>
+  <text x="32" y="353.0" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Week 4</text>
+  <rect x="136" y="340.0" width="92" height="17" rx="4" fill="#EFF6FF"/>
+  <text x="182" y="352.0" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#1D4ED8">Mar 30 – Apr 7</text>
+  <text x="32" y="373.0" class="sans" font-size="10.2" fill="#4E5D78">Freeze design, Leipzig checklist &amp; final pitch</text>
+  <rect x="710.0" y="343.0" width="158.0" height="22.0" rx="5" fill="#3B82F6" fill-opacity="0.88"/>
+  <polygon points="868.0,346.5 875.5,354.0 868.0,361.5 860.5,354.0" fill="#F26522" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="720.0" y="370.0" width="152.0" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.96" stroke="#FED7AA" stroke-width="1"/>
+  <text x="796.0" y="383.5" text-anchor="middle" class="sans" font-size="10.2" font-weight="700" fill="#14223B">Final doc &amp; pitch (Apr 7)</text>
+  <text x="32" y="417.0" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Leipzig Trials</text>
+  <rect x="136" y="404.0" width="92" height="17" rx="4" fill="#F0FDF4"/>
+  <text x="182" y="416.0" text-anchor="middle" class="mono" font-size="9" font-weight="600" fill="#15803D">Sep 20 – Oct 1</text>
+  <text x="32" y="437.0" class="sans" font-size="10.2" fill="#4E5D78">Jetson + desk robot arm 30-min hardware trials</text>
+  <rect x="924.0" y="407.0" width="212.0" height="22.0" rx="5" fill="#16A34A" fill-opacity="0.88"/>
+  <polygon points="1136.0,410.5 1143.5,418.0 1136.0,425.5 1128.5,418.0" fill="#F26522" stroke="#FFFFFF" stroke-width="1.8"/>
+  <rect x="966.0" y="434.0" width="174.0" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.96" stroke="#FED7AA" stroke-width="1"/>
+  <text x="1053.0" y="447.5" text-anchor="middle" class="sans" font-size="10.2" font-weight="700" fill="#14223B">Hardware trial results (Oct 1)</text>
+  
+</svg>

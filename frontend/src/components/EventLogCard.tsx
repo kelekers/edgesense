@@ -96,7 +96,7 @@ export function EventLogCard({ entries, onSelectIncident }: EventLogCardProps) {
                     setModalOpen(false);
                     onSelectIncident(entry.incident!.incident_id);
                   }}
-                  className="flex w-full items-center gap-3 rounded-[10px] px-1.5 py-2.5 text-left transition-colors hover:bg-[#FFF8F3]"
+                  className="flex w-full items-center gap-3 rounded-[10px] px-1.5 py-2 text-left transition-colors hover:bg-[#FFF8F3]"
                 >
                   {inner}
                 </button>
@@ -106,7 +106,7 @@ export function EventLogCard({ entries, onSelectIncident }: EventLogCardProps) {
             return (
               <div
                 key={entry.id}
-                className="flex items-center gap-3 rounded-[10px] px-1.5 py-2.5"
+                className="flex items-center gap-3 rounded-[10px] px-1.5 py-2"
               >
                 {inner}
               </div>
@@ -119,11 +119,11 @@ export function EventLogCard({ entries, onSelectIncident }: EventLogCardProps) {
 
   return (
     <>
-      <section className="es-card flex h-full flex-col p-5">
-        <div className="mb-3 flex items-center justify-between gap-2">
+      <section className="es-card flex flex-col p-4">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <FileText className="h-[16px] w-[16px] text-[#14223B]" strokeWidth={2.2} />
-            <h2 className="text-[14.5px] font-bold tracking-[-0.01em] text-[#14223B]">
+            <FileText className="h-[15px] w-[15px] text-[#14223B]" strokeWidth={2.2} />
+            <h2 className="text-[14px] font-bold tracking-[-0.01em] text-[#14223B]">
               Event Log
             </h2>
           </div>
@@ -131,14 +131,14 @@ export function EventLogCard({ entries, onSelectIncident }: EventLogCardProps) {
             type="button"
             onClick={() => setModalOpen(true)}
             disabled={entries.length === 0}
-            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#5A6A85] transition-colors hover:text-[#14223B] disabled:opacity-45"
+            className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#5A6A85] transition-colors hover:text-[#14223B] disabled:opacity-45"
           >
             <span>View All</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="max-h-[252px] flex-1 overflow-y-auto pr-1">
+        <div className="max-h-[192px] flex-1 overflow-y-auto pr-1">
           {renderTimelineRows(entries.slice(0, 7), true)}
         </div>
       </section>

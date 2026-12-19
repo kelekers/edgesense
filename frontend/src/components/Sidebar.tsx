@@ -22,12 +22,12 @@ const NAV_ITEMS: { id: DashboardTab; label: string; icon: typeof LayoutGrid }[] 
 ];
 
 function buildSmoothPath(values: number[], width: number, height: number): { line: string; area: string } {
-  const padTop = 8;
+  const padTop = 6;
   const padBottom = 6;
   const usableH = height - padTop - padBottom;
 
   if (values.length < 2) {
-    const y = height - 10;
+    const y = Math.round(height * 0.56);
     const line = `M 0 ${y} L ${width} ${y}`;
     return { line, area: `${line} L ${width} ${height} L 0 ${height} Z` };
   }
@@ -95,7 +95,7 @@ export function Sidebar({
       : 'Connecting…';
   const deviceSubtitle = health?.device_name ?? (healthError ? 'API Unreachable' : 'Detecting GPU…');
 
-  const { line, area } = buildSmoothPath(sparklineSamples, 180, 44);
+  const { line, area } = buildSmoothPath(sparklineSamples, 180, 34);
 
   const navContent = (
     <div className="flex h-full flex-col justify-between bg-[#F8FAFD] px-4 py-6">
@@ -180,9 +180,9 @@ export function Sidebar({
         </div>
 
         {/* Live telemetry sparkline (flat baseline when idle; real latency activity when active) */}
-        <div className="relative h-[44px] w-full overflow-hidden">
+        <div className="relative h-[34px] w-full overflow-hidden">
           <svg
-            viewBox="0 0 180 44"
+            viewBox="0 0 180 34"
             preserveAspectRatio="none"
             className="block h-full w-full"
             aria-hidden="true"

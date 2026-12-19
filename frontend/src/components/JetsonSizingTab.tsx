@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { estimateJetsonMatrix } from '../api/client';
 import type {
@@ -11,7 +11,19 @@ import type {
   ResolutionPreset,
 } from '../types/api';
 
-const RESOLUTIONS: ResolutionPreset[] = ['480p', '640x640', '720p', '1080p', '4K'];
+const RESOLUTIONS: { id: ResolutionPreset; label: string }[] = [
+  { id: '480p', label: '480p' },
+  { id: '640x640', label: '640×640' },
+  { id: '720p', label: '720p' },
+  { id: '1080p', label: '1080p' },
+  { id: '4K', label: '4K' },
+];
+
+const MODEL_PRESETS = [
+  { label: 'v8n', gflops: 8.7 },
+  { label: 'v8s', gflops: 28.6 },
+  { label: 'v8m', gflops: 78.9 },
+] as const;
 
 const DEFAULT_REQUEST: JetsonSizingRequest = {
   resolution: '1080p',
@@ -40,6 +52,51 @@ function barFillClass(pct: number): string {
   if (pct > 100) return 'bg-[#F26522]';
   if (pct >= 80) return 'bg-[#F59E0B]';
   return 'bg-[#2563EB]';
+}
+
+function pctTextClass(pct: number): string {
+  if (pct > 100) return 'text-[#F26522]';
+  if (pct >= 80) return 'text-[#D97706]';
+  return 'text-[#14223B]';
+}
+
+function rangeStyle(value: number, min: number, max: number): CSSProperties {
+  const clamped = Math.min(Math.max((value - min) / (max - min), 0), 1);
+  return { ['--range-pct' as string]: `${(clamped * 100).toFixed(2)}%` };
+}
+
+interface LimitBarProps {
+  label: string;
+  capacity: string;
+  pct: number;
+  isBottleneck: boolean;
+}
+
+function LimitBar({ label, capacity, pct, isBottleneck }: LimitBarProps) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-[12px]">
+        <span className="truncate">
+          <span className={isBottleneck ? 'font-semibold text-[#14223B]' : 'font-medium text-[#5A6A85]'}>
+            {label}
+          </span>{' '}
+          <span className="font-mono-num text-[11px] text-[#7C8BA1]">({capacity})</span>
+        </span>
+        <span className={`shrink-0 font-mono-num font-bold ${pctTextClass(pct)}`}>
+          {pct.toFixed(0)}%
+        </span>
+      </div>
+      <div className="mt-1.5 h-[6px] w-full overflow-hidden rounded-full bg-[#EEF2F7]">
+        <div
+          className={`h-full rounded-full transition-[width] duration-200 ${barFillClass(pct)}`}
+          style={{
+            width: `${Math.min(pct, 100)}%`,
+            minWidth: pct > 0 ? '4px' : undefined,
+          }}
+        />
+      </div>
+    </div>
+  );
 }
 
 export function JetsonSizingTab() {
@@ -81,7 +138,7 @@ export function JetsonSizingTab() {
     <div className="space-y-5">
       {/* Interactive Workload Controls */}
       <section className="es-card p-5">
-        {/* Deployment Regime Toggle */}
+        {/* Deployment Regime Bar */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F7] pb-4">
           <div className="inline-flex rounded-[11px] border border-[#E6EAF2] bg-[#F4F7FC] p-1">
             {(
@@ -105,8 +162,14 @@ export function JetsonSizingTab() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-[#5A6A85]">
-            <span className="rounded-full border border-[#E6EAF2] bg-[#F8FAFD] px-2.5 py-1">
+          <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-medium text-[#5A6A85]">
+            {loading && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#7C8BA1]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F26522]" />
+                Updating
+              </span>
+            )}
+            <span className="rounded-full border border-[#E6EAF2] bg-[#F8FAFD] px-3 py-1">
               {isIndustrialMode
                 ? '80% Safe RAM · Fanless IP65 · DE Industrial EUR'
                 : 'Datasheet Upper Bound · Module MSRP USD'}
@@ -114,14 +177,17 @@ export function JetsonSizingTab() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {/* Row 1: Continuous Sliders (4 aligned columns) */}
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
           {/* Cameras */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
+            <div className="flex items-baseline justify-between text-[13px]">
               <label htmlFor="jetson-cameras" className="font-semibold text-[#14223B]">
                 Cameras
               </label>
-              <span className="font-mono-num font-bold text-[#F26522]">{req.num_cameras}</span>
+              <span className="font-mono-num text-[13px] font-bold text-[#F26522]">
+                {req.num_cameras}
+              </span>
             </div>
             <input
               id="jetson-cameras"
@@ -130,8 +196,9 @@ export function JetsonSizingTab() {
               max={32}
               step={1}
               value={req.num_cameras}
+              style={rangeStyle(req.num_cameras, 1, 32)}
               onChange={(e) => updateCameras(Number(e.target.value))}
-              className="w-full"
+              className="es-range w-full"
             />
             <div className="flex justify-between font-mono-num text-[11px] text-[#7C8BA1]">
               <span>1</span>
@@ -144,11 +211,13 @@ export function JetsonSizingTab() {
 
           {/* Target FPS */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
+            <div className="flex items-baseline justify-between text-[13px]">
               <label htmlFor="jetson-fps" className="font-semibold text-[#14223B]">
                 Target FPS
               </label>
-              <span className="font-mono-num font-bold text-[#F26522]">{req.target_fps} FPS</span>
+              <span className="font-mono-num text-[13px] font-bold text-[#F26522]">
+                {req.target_fps} FPS
+              </span>
             </div>
             <input
               id="jetson-fps"
@@ -157,8 +226,9 @@ export function JetsonSizingTab() {
               max={60}
               step={1}
               value={req.target_fps}
+              style={rangeStyle(req.target_fps, 1, 60)}
               onChange={(e) => setReq((prev) => ({ ...prev, target_fps: Number(e.target.value) }))}
-              className="w-full"
+              className="es-range w-full"
             />
             <div className="flex justify-between font-mono-num text-[11px] text-[#7C8BA1]">
               <span>1</span>
@@ -171,11 +241,11 @@ export function JetsonSizingTab() {
 
           {/* Effective Utilization */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
+            <div className="flex items-baseline justify-between text-[13px]">
               <label htmlFor="jetson-util" className="font-semibold text-[#14223B]">
                 Efficiency
               </label>
-              <span className="font-mono-num font-bold text-[#F26522]">
+              <span className="font-mono-num text-[13px] font-bold text-[#F26522]">
                 {Math.round(req.effective_utilization * 100)}%
               </span>
             </div>
@@ -186,42 +256,91 @@ export function JetsonSizingTab() {
               max={0.45}
               step={0.01}
               value={req.effective_utilization}
+              style={rangeStyle(req.effective_utilization, 0.3, 0.45)}
               onChange={(e) =>
                 setReq((prev) => ({ ...prev, effective_utilization: Number(e.target.value) }))
               }
-              className="w-full"
+              className="es-range w-full"
             />
             <div className="flex justify-between font-mono-num text-[11px] text-[#7C8BA1]">
               <span>30%</span>
+              <span>38%</span>
               <span>45%</span>
             </div>
           </div>
 
-          {/* Resolution */}
+          {/* Model Size */}
           <div className="space-y-2">
-            <span className="block text-[13px] font-semibold text-[#14223B]">Resolution</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-baseline justify-between text-[13px]">
+              <label htmlFor="jetson-gflops" className="font-semibold text-[#14223B]">
+                Model
+              </label>
+              <span className="font-mono-num text-[13px] font-bold text-[#F26522]">
+                {req.model_gflops.toFixed(1)} GFLOPs
+              </span>
+            </div>
+            <input
+              id="jetson-gflops"
+              type="range"
+              min={4}
+              max={80}
+              step={0.1}
+              value={req.model_gflops}
+              style={rangeStyle(req.model_gflops, 4, 80)}
+              onChange={(e) =>
+                setReq((prev) => ({ ...prev, model_gflops: Number(e.target.value) }))
+              }
+              className="es-range w-full"
+            />
+            <div className="flex justify-between font-mono-num text-[11px]">
+              {MODEL_PRESETS.map((preset) => {
+                const isSelected = Math.abs(req.model_gflops - preset.gflops) < 0.05;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setReq((prev) => ({ ...prev, model_gflops: preset.gflops }))}
+                    className={`rounded px-1 py-0.5 transition-colors ${
+                      isSelected
+                        ? 'bg-[#FFF1E6] font-semibold text-[#F26522]'
+                        : 'text-[#7C8BA1] hover:text-[#14223B]'
+                    }`}
+                  >
+                    {preset.label} {preset.gflops}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Discrete Parameter Strip */}
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-t border-[#EEF2F7] pt-4">
+          {/* Resolution */}
+          <div className="space-y-1.5">
+            <span className="block text-[12px] font-semibold text-[#4E5D78]">Resolution</span>
+            <div className="inline-flex flex-wrap rounded-[10px] border border-[#E6EAF2] bg-[#F4F7FC] p-1">
               {RESOLUTIONS.map((res) => (
                 <button
-                  key={res}
+                  key={res.id}
                   type="button"
-                  onClick={() => setReq((prev) => ({ ...prev, resolution: res }))}
-                  className={`rounded-[9px] border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
-                    req.resolution === res
-                      ? 'border-[#14223B] bg-[#14223B] text-white'
-                      : 'border-[#E6EAF2] bg-[#F8FAFD] text-[#5A6A85] hover:text-[#14223B]'
+                  onClick={() => setReq((prev) => ({ ...prev, resolution: res.id }))}
+                  className={`rounded-[7px] px-3 py-1 text-[12px] font-semibold transition-colors ${
+                    req.resolution === res.id
+                      ? 'bg-[#14223B] text-white shadow-2xs'
+                      : 'text-[#5A6A85] hover:text-[#14223B]'
                   }`}
                 >
-                  {res}
+                  {res.label}
                 </button>
               ))}
             </div>
           </div>
 
           {/* Precision & Audio */}
-          <div className="flex flex-wrap gap-4">
-            <div className="space-y-2">
-              <span className="block text-[13px] font-semibold text-[#14223B]">Precision</span>
+          <div className="flex flex-wrap items-end gap-4 sm:gap-5">
+            <div className="space-y-1.5">
+              <span className="block text-[12px] font-semibold text-[#4E5D78]">Precision</span>
               <div className="inline-flex rounded-[10px] border border-[#E6EAF2] bg-[#F4F7FC] p-1">
                 {(['INT8', 'FP16'] as InferencePrecision[]).map((prec) => (
                   <button
@@ -230,7 +349,7 @@ export function JetsonSizingTab() {
                     onClick={() => setReq((prev) => ({ ...prev, precision: prec }))}
                     className={`rounded-[7px] px-3 py-1 text-[12px] font-semibold transition-colors ${
                       req.precision === prec
-                        ? 'bg-[#14223B] text-white'
+                        ? 'bg-[#14223B] text-white shadow-2xs'
                         : 'text-[#5A6A85] hover:text-[#14223B]'
                     }`}
                   >
@@ -240,8 +359,8 @@ export function JetsonSizingTab() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <span className="block text-[13px] font-semibold text-[#14223B]">Audio</span>
+            <div className="space-y-1.5">
+              <span className="block text-[12px] font-semibold text-[#4E5D78]">Audio</span>
               <div className="inline-flex rounded-[10px] border border-[#E6EAF2] bg-[#F4F7FC] p-1">
                 {(
                   [
@@ -255,7 +374,7 @@ export function JetsonSizingTab() {
                     onClick={() => setReq((prev) => ({ ...prev, audio_mode: mode.id }))}
                     className={`rounded-[7px] px-3 py-1 text-[12px] font-semibold transition-colors ${
                       req.audio_mode === mode.id
-                        ? 'bg-[#14223B] text-white'
+                        ? 'bg-[#14223B] text-white shadow-2xs'
                         : 'text-[#5A6A85] hover:text-[#14223B]'
                     }`}
                   >
@@ -265,40 +384,7 @@ export function JetsonSizingTab() {
               </div>
             </div>
           </div>
-
-          {/* Model Size */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
-              <label htmlFor="jetson-gflops" className="font-semibold text-[#14223B]">
-                Model
-              </label>
-              <span className="font-mono-num font-bold text-[#F26522]">
-                {req.model_gflops.toFixed(1)} GFLOPs
-              </span>
-            </div>
-            <input
-              id="jetson-gflops"
-              type="range"
-              min={4}
-              max={80}
-              step={0.1}
-              value={req.model_gflops}
-              onChange={(e) =>
-                setReq((prev) => ({ ...prev, model_gflops: Number(e.target.value) }))
-              }
-              className="w-full"
-            />
-            <div className="flex justify-between font-mono-num text-[11px] text-[#7C8BA1]">
-              <span>v8n 8.7</span>
-              <span>v8s 28.6</span>
-              <span>v8m 78.9</span>
-            </div>
-          </div>
         </div>
-
-        {loading && (
-          <div className="mt-3 text-right text-[11px] font-medium text-[#7C8BA1]">Updating…</div>
-        )}
       </section>
 
       {error && (
@@ -308,196 +394,173 @@ export function JetsonSizingTab() {
       )}
 
       {/* 4-Card Jetson Comparison Matrix */}
-      <section className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4">
         {matrix?.estimates.map((est) => {
           const isRecommended = matrix.recommended_profile_id === est.profile_id;
           return (
             <article
               key={est.profile_id}
-              className={`rounded-[16px] border bg-white p-5 transition-shadow ${
+              className={`relative flex flex-col overflow-hidden rounded-[16px] border bg-white transition-shadow ${
                 isRecommended
-                  ? 'border-[#F26522] shadow-[0_4px_20px_rgba(242,101,34,0.10),inset_0_3px_0_0_#F26522]'
+                  ? 'border-[#F26522] shadow-[0_6px_20px_rgba(242,101,34,0.09)]'
                   : 'border-[#E6EAF2] shadow-[0_2px_12px_rgba(20,34,59,0.04)]'
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#14223B]">{est.display_name}</h3>
-                  <div
-                    className="mt-0.5 font-mono-num text-[12px] text-[#64748B]"
-                    title={
-                      isIndustrialMode
-                        ? est.industrial_system_label
-                        : 'NVIDIA published module MSRP (USD)'
-                    }
-                  >
-                    {est.ram_gb} GB · {est.tdp_w} W ·{' '}
-                    {isIndustrialMode
-                      ? `€${est.industrial_system_eur.toLocaleString()}`
-                      : `$${est.module_price_usd} MSRP`}
-                  </div>
-                </div>
-                {isRecommended && (
-                  <span className="shrink-0 rounded-full bg-[#FFF1E6] px-2.5 py-0.5 text-[11px] font-bold text-[#F26522]">
-                    Best Fit
-                  </span>
-                )}
-              </div>
+              {/* Flush top accent bar (uniform height preserves exact header baseline across cards) */}
+              <div
+                className={`h-[3px] w-full ${isRecommended ? 'bg-[#F26522]' : 'bg-transparent'}`}
+              />
 
-              {/* Feasibility & Primary Limit */}
-              <div className="mt-3.5 flex items-center justify-between border-y border-[#EEF2F7] py-2 text-[12px]">
-                <span
-                  className={`inline-flex items-center gap-1.5 font-semibold ${
-                    est.feasible ? 'text-[#16A34A]' : 'text-[#F26522]'
-                  }`}
-                >
-                  {est.feasible ? (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <XCircle className="h-3.5 w-3.5" />
+              <div className="flex flex-1 flex-col px-5 pt-4 pb-5">
+                {/* Hardware Title & Spec */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-[15px] font-bold tracking-[-0.015em] text-[#14223B]">
+                      {est.display_name}
+                    </h3>
+                    <div
+                      className="mt-0.5 font-mono-num text-[11.5px] text-[#64748B]"
+                      title={
+                        isIndustrialMode
+                          ? est.industrial_system_label
+                          : 'NVIDIA published module MSRP (USD)'
+                      }
+                    >
+                      {est.ram_gb} GB · {est.tdp_w} W ·{' '}
+                      {isIndustrialMode
+                        ? `€${est.industrial_system_eur.toLocaleString()}`
+                        : `$${est.module_price_usd} MSRP`}
+                    </div>
+                  </div>
+                  {isRecommended && (
+                    <span className="shrink-0 rounded-full border border-[#FDBA74]/60 bg-[#FFF1E6] px-2.5 py-0.5 text-[11px] font-bold text-[#EA580C]">
+                      Best Fit
+                    </span>
                   )}
-                  {est.feasible ? 'Fits' : 'Over'}
-                </span>
-                <span className="font-medium text-[#5A6A85]">
-                  {bottleneckLabel(est.primary_bottleneck)}
-                </span>
-              </div>
-
-              {/* Max Cameras */}
-              <div className="mt-3.5 flex items-baseline justify-between">
-                <span className="text-[12px] font-semibold text-[#5A6A85]">
-                  {isIndustrialMode ? 'Practical Max Cameras' : 'Max Cameras'}
-                </span>
-                <span className="font-mono-num text-[28px] font-bold leading-none text-[#14223B]">
-                  {est.max_supported_pairs}
-                </span>
-              </div>
-
-              {/* Three Independent Limits */}
-              <div className="mt-4 space-y-3 text-[12px]">
-                <div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5A6A85]">
-                      Decode{' '}
-                      <span className="font-mono-num text-[#7C8BA1]">
-                        ({est.ceilings.decode_max_pairs})
-                      </span>
-                    </span>
-                    <span className="font-mono-num font-bold text-[#14223B]">
-                      {est.ceilings.decode_utilization_pct.toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2F7]">
-                    <div
-                      className={`h-full rounded-full ${barFillClass(est.ceilings.decode_utilization_pct)}`}
-                      style={{ width: `${Math.min(est.ceilings.decode_utilization_pct, 100)}%` }}
-                    />
-                  </div>
                 </div>
 
-                <div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5A6A85]">
-                      Compute{' '}
-                      <span className="font-mono-num text-[#7C8BA1]">
-                        ({est.ceilings.compute_max_pairs})
-                      </span>
-                    </span>
-                    <span className="font-mono-num font-bold text-[#14223B]">
-                      {est.ceilings.compute_utilization_pct.toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2F7]">
-                    <div
-                      className={`h-full rounded-full ${barFillClass(est.ceilings.compute_utilization_pct)}`}
-                      style={{ width: `${Math.min(est.ceilings.compute_utilization_pct, 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5A6A85]">
-                      Memory{' '}
-                      <span className="font-mono-num text-[#7C8BA1]">
-                        ({est.ceilings.required_ram_gb.toFixed(1)}/{est.ceilings.available_ram_gb.toFixed(1)} GB)
-                      </span>
-                    </span>
-                    <span className="font-mono-num font-bold text-[#14223B]">
-                      {est.ceilings.memory_utilization_pct.toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2F7]">
-                    <div
-                      className={`h-full rounded-full ${barFillClass(est.ceilings.memory_utilization_pct)}`}
-                      style={{ width: `${Math.min(est.ceilings.memory_utilization_pct, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Efficiency Summary */}
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-[12px] bg-[#F8FAFD] px-2 py-2.5 text-center">
-                <div>
-                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">W / Cam</div>
-                  <div className="mt-0.5 font-mono-num text-[12px] font-bold text-[#14223B]">
-                    {est.watt_per_stream !== null ? `${est.watt_per_stream.toFixed(1)} W` : '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">
-                    {isIndustrialMode ? '€ / Cam' : '$ / Cam'}
-                  </div>
-                  <div className="mt-0.5 font-mono-num text-[12px] font-bold text-[#14223B]">
-                    {isIndustrialMode
-                      ? est.cost_per_stream_eur !== null
-                        ? `€${est.cost_per_stream_eur.toFixed(0)}`
-                        : '—'
-                      : est.cost_per_stream_usd !== null
-                        ? `$${est.cost_per_stream_usd.toFixed(0)}`
-                        : '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">NVDLA</div>
-                  <div
-                    className={`mt-0.5 font-mono-num text-[12px] font-bold ${
-                      est.nvdla_cores > 0 ? 'text-[#16A34A]' : 'text-[#F26522]'
+                {/* Feasibility & Primary Limit */}
+                <div className="mt-3.5 flex items-center justify-between border-y border-[#EEF2F7] py-2 text-[12px]">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-semibold ${
+                      est.feasible ? 'text-[#16A34A]' : 'text-[#F26522]'
                     }`}
                   >
-                    {est.nvdla_cores > 0 ? `${est.nvdla_cores}x` : '0'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Actionable Hardware Readiness & Constraint Badges */}
-              <div className="mt-3 space-y-1.5">
-                {!est.has_nvenc || est.nvdla_cores === 0 ? (
-                  <div className="flex items-center gap-1.5 rounded-[9px] bg-[#FFF5ED] px-2.5 py-1.5 text-[11px] font-semibold text-[#C2410C]">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F26522]" />
-                    <span>{est.deployment_badge || 'No HW NVENC / No DLA · Prototype Only'}</span>
-                  </div>
-                ) : (
-                  <div
-                    className={`flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[11px] font-semibold ${
-                      isIndustrialMode
-                        ? 'bg-[#ECFDF5] text-[#15803D]'
-                        : 'bg-[#F4F7FC] text-[#4E5D78]'
+                    {est.feasible ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <XCircle className="h-3.5 w-3.5" />
+                    )}
+                    {est.feasible ? 'Fits' : 'Over'}
+                  </span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                      est.feasible
+                        ? 'bg-[#F4F7FC] text-[#4E5D78]'
+                        : 'bg-[#FFF5ED] text-[#C2410C]'
                     }`}
                   >
-                    <CheckCircle2
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        isIndustrialMode ? 'text-[#16A34A]' : 'text-[#2563EB]'
-                      }`}
-                    />
-                    <span>{est.deployment_badge}</span>
+                    {bottleneckLabel(est.primary_bottleneck)}
+                  </span>
+                </div>
+
+                {/* Max Cameras */}
+                <div className="mt-3.5 flex items-baseline justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[#5A6A85]">
+                    {isIndustrialMode ? 'Practical Max Cameras' : 'Max Cameras'}
+                  </span>
+                  <span className="font-mono-num text-[30px] font-bold leading-none tracking-[-0.03em] text-[#14223B]">
+                    {est.max_supported_pairs}
+                  </span>
+                </div>
+
+                {/* Three Independent Limits */}
+                <div className="mt-4 space-y-3">
+                  <LimitBar
+                    label="Decode"
+                    capacity={`${est.ceilings.decode_max_pairs}`}
+                    pct={est.ceilings.decode_utilization_pct}
+                    isBottleneck={est.primary_bottleneck === 'DECODE_BOUND'}
+                  />
+                  <LimitBar
+                    label="Compute"
+                    capacity={`${est.ceilings.compute_max_pairs}`}
+                    pct={est.ceilings.compute_utilization_pct}
+                    isBottleneck={est.primary_bottleneck === 'COMPUTE_BOUND'}
+                  />
+                  <LimitBar
+                    label="Memory"
+                    capacity={`${est.ceilings.required_ram_gb.toFixed(1)}/${est.ceilings.available_ram_gb.toFixed(1)} GB`}
+                    pct={est.ceilings.memory_utilization_pct}
+                    isBottleneck={est.primary_bottleneck === 'MEMORY_BOUND'}
+                  />
+                </div>
+
+                {/* Footer: Efficiency Summary & Readiness Badges (pinned to uniform bottom baseline) */}
+                <div className="mt-auto pt-4">
+                  <div className="grid grid-cols-3 divide-x divide-[#E6EAF2] rounded-[11px] border border-[#EEF2F7] bg-[#F8FAFD] py-2.5 text-center">
+                    <div className="px-1.5">
+                      <div className="text-[10.5px] font-medium text-[#7C8BA1]">W / Cam</div>
+                      <div className="mt-0.5 font-mono-num text-[12px] font-bold text-[#14223B]">
+                        {est.watt_per_stream !== null ? `${est.watt_per_stream.toFixed(1)} W` : '—'}
+                      </div>
+                    </div>
+                    <div className="px-1.5">
+                      <div className="text-[10.5px] font-medium text-[#7C8BA1]">
+                        {isIndustrialMode ? '€ / Cam' : '$ / Cam'}
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-[12px] font-bold text-[#14223B]">
+                        {isIndustrialMode
+                          ? est.cost_per_stream_eur !== null
+                            ? `€${est.cost_per_stream_eur.toFixed(0)}`
+                            : '—'
+                          : est.cost_per_stream_usd !== null
+                            ? `$${est.cost_per_stream_usd.toFixed(0)}`
+                            : '—'}
+                      </div>
+                    </div>
+                    <div className="px-1.5">
+                      <div className="text-[10.5px] font-medium text-[#7C8BA1]">NVDLA</div>
+                      <div
+                        className={`mt-0.5 font-mono-num text-[12px] font-bold ${
+                          est.nvdla_cores > 0 ? 'text-[#16A34A]' : 'text-[#F26522]'
+                        }`}
+                      >
+                        {est.nvdla_cores > 0 ? `${est.nvdla_cores}x` : '0'}
+                      </div>
+                    </div>
                   </div>
-                )}
-                {est.ceilings.compute_bandwidth_capped && (
-                  <div className="rounded-[9px] bg-[#F4F7FC] px-2.5 py-1.5 font-mono-num text-[11px] font-medium text-[#4E5D78]">
-                    BW-capped ({est.memory_bandwidth_gbps} GB/s)
+
+                  {/* Actionable Hardware Readiness & Constraint Badges */}
+                  <div className="mt-3 space-y-1.5">
+                    {!est.has_nvenc || est.nvdla_cores === 0 ? (
+                      <div className="flex min-h-[34px] items-center gap-1.5 rounded-[9px] border border-[#FDBA74]/45 bg-[#FFF5ED] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#C2410C]">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F26522]" />
+                        <span>{est.deployment_badge || 'No HW NVENC / No DLA · Prototype Only'}</span>
+                      </div>
+                    ) : (
+                      <div
+                        className={`flex min-h-[34px] items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-[11px] font-semibold leading-snug ${
+                          isIndustrialMode
+                            ? 'border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]'
+                            : 'border-[#E6EAF2] bg-[#F4F7FC] text-[#4E5D78]'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isIndustrialMode ? 'text-[#16A34A]' : 'text-[#2563EB]'
+                          }`}
+                        />
+                        <span>{est.deployment_badge}</span>
+                      </div>
+                    )}
+                    {est.ceilings.compute_bandwidth_capped && (
+                      <div className="rounded-[9px] border border-[#E6EAF2] bg-[#F4F7FC] px-2.5 py-1.5 font-mono-num text-[11px] font-medium text-[#4E5D78]">
+                        BW-capped ({est.memory_bandwidth_gbps} GB/s)
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             </article>
           );

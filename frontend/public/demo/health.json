@@ -1,0 +1,1 @@
+{"status":"ok","measurement_source":"empirical_local","execution_provider":"CUDAExecutionProvider","device_name":"RTX 3050","available_providers":["TensorrtExecutionProvider","CUDAExecutionProvider","CPUExecutionProvider"],"model_loaded":true,"model_path":"yolov8n_fp16.onnx","bench_running":true,"active_num_streams":4}

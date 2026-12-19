@@ -11,11 +11,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  IS_DEMO_MODE,
   fetchBenchIncidents,
-  getTelemetryWsUrl,
   injectBenchFault,
   startBench,
   stopBench,
+  subscribeTelemetry,
 } from '../api/client';
 import { EventLogCard, type WorkcellLogEntry } from './EventLogCard';
 import { IncidentSnapshotModal } from './IncidentSnapshotModal';
@@ -139,7 +140,7 @@ export function LiveBenchTab({
   onMonitoringStateChange,
   onSparklineSamplesChange,
 }: LiveBenchTabProps) {
-  const [numStreams, setNumStreams] = useState<number>(1);
+  const [numStreams, setNumStreams] = useState<number>(IS_DEMO_MODE ? 4 : 1);
   const [precision, setPrecision] = useState<ModelPrecision>('fp16');
   const [wsState, setWsState] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [telemetry, setTelemetry] = useState<TelemetryMessage | null>(null);
@@ -187,19 +188,176 @@ export function LiveBenchTab({
   }, []);
 
   useEffect(() => {
-    let active = true;
-    let ws: WebSocket | null = null;
-    let reconnectTimer: number | null = null;
+    const unsubscribe = subscribeTelemetry(
+      (msg: TelemetrySocketMessage) => {
+        if (msg.type === 'telemetry') {
+          setTelemetry(msg);
+          if (msg.running && msg.num_streams >= 1 && !switchingRef.current) {
+            setNumStreams(msg.num_streams);
+          }
+          if (msg.run_id && msg.run_id !== activeRunIdRef.current) {
+            activeRunIdRef.current = msg.run_id;
+            prevStreamStateRef.current = {};
+            setLatencyHistory([]);
+            setEventLog((prev) => {
+              const startEntry: WorkcellLogEntry = {
+                id: `run-start-${msg.run_id}`,
+                streamId: 'system',
+                timeStr: formatClockTime(msg.timestamp_ns),
+                severity: 'info',
+                message: `Monitoring started (${msg.num_streams} ${
+                  msg.num_streams === 1 ? 'camera' : 'cameras'
+                })`,
+              };
+              return [startEntry, ...prev.filter((e) => e.id !== startEntry.id)].slice(0, 32);
+            });
+          }
 
-    const connect = () => {
-      if (!active) return;
-      setWsState('connecting');
-      ws = new WebSocket(getTelemetryWsUrl());
+          // Append real wall-clock latency sample for Performance Overview
+          if (msg.running && msg.frames_processed > 0) {
+            const lat = msg.latest_latency_ms ?? msg.mean_latency_ms;
+            const point: LatencyHistoryPoint = {
+              elapsedSec: Number(msg.elapsed_sec.toFixed(1)),
+              timeLabel: formatElapsedShort(msg.elapsed_sec),
+              decodeMs: Number(lat.decode_ms.toFixed(2)),
+              preprocessMs: Number(lat.preprocess_ms.toFixed(2)),
+              inferMs: Number(lat.infer_ms.toFixed(2)),
+              totalMs: Number(
+                (lat.decode_ms + lat.preprocess_ms + lat.infer_ms + lat.fusion_ms).toFixed(2),
+              ),
+            };
+            setLatencyHistory((prev) => {
+              const last = prev[prev.length - 1];
+              if (last && Math.abs(last.elapsedSec - point.elapsedSec) < 0.25) {
+                return prev;
+              }
+              return [...prev.slice(-179), point];
+            });
+          }
 
-      ws.onopen = () => {
-        if (!active) return;
-        setWsState('connected');
-        if (!readyLoggedRef.current) {
+          // Record human-readable state transitions without flooding
+          if (msg.running && msg.streams.length > 0) {
+            const additions: WorkcellLogEntry[] = [];
+            const timeStr = formatClockTime(msg.timestamp_ns);
+            for (const s of msg.streams) {
+              const prev = prevStreamStateRef.current[s.stream_id];
+              const hasVision =
+                s.triggers.includes('vision_zone_intrusion') ||
+                s.triggers.includes('vision_yolo_hazard');
+              const hasAudio =
+                s.triggers.includes('audio_spectral_spike') ||
+                s.triggers.includes('audio_autoencoder_anomaly');
+              const hasOcclusion = s.triggers.includes('sensor_fault_vision_occlusion');
+              const causeKey = hasVision
+                ? 'vision'
+                : hasAudio
+                  ? 'audio'
+                  : hasOcclusion
+                    ? 'occlusion'
+                    : 'hold';
+              const zoneName = formatZoneName(s.stream_id, s.zone_name);
+
+              if (s.fusion_state === 'ALERT') {
+                const enteredAlert = !prev || prev.state !== 'ALERT';
+                const upgradedCause =
+                  prev?.state === 'ALERT' &&
+                  prev.causeKey !== causeKey &&
+                  (causeKey === 'vision' || causeKey === 'audio' || causeKey === 'occlusion');
+                if (enteredAlert || upgradedCause) {
+                  const summary =
+                    causeKey === 'vision'
+                      ? `Foreign object · ${zoneName}`
+                      : causeKey === 'audio'
+                        ? `Motor vibration · ${zoneName}`
+                        : causeKey === 'occlusion'
+                          ? `Vision occlusion · ${zoneName}`
+                          : `Advisory hold · ${zoneName}`;
+                  additions.push({
+                    id: `${msg.timestamp_ns}-${s.stream_id}-${causeKey}`,
+                    streamId: s.stream_id,
+                    timeStr,
+                    severity: 'alert',
+                    message: summary,
+                  });
+                }
+              } else if (prev && prev.state === 'ALERT') {
+                additions.push({
+                  id: `${msg.timestamp_ns}-${s.stream_id}-clear`,
+                  streamId: s.stream_id,
+                  timeStr,
+                  severity: 'normal',
+                  message: `${zoneName} cleared`,
+                });
+              }
+
+              prevStreamStateRef.current[s.stream_id] = {
+                state: s.fusion_state,
+                causeKey,
+              };
+            }
+
+            if (additions.length > 0) {
+              setEventLog((prev) => [...additions, ...prev].slice(0, 32));
+            }
+          }
+        } else if (msg.type === 'preview') {
+          setPreviews((prev) => ({
+            ...prev,
+            [msg.stream_id]: msg,
+          }));
+        } else if (msg.type === 'incident') {
+          const inc = msg.incident;
+          const incCauseKey =
+            inc.cause === 'visual_obstacle'
+              ? 'vision'
+              : inc.cause === 'motor_vibration'
+                ? 'audio'
+                : inc.cause === 'vision_occlusion'
+                  ? 'occlusion'
+                  : 'hold';
+          const cleanSummary = formatIncidentLogMessage(inc);
+
+          setIncidents((prev) =>
+            [inc, ...prev.filter((item) => item.incident_id !== inc.incident_id)].slice(0, 40),
+          );
+          setEventLog((prev) => {
+            const matchIdx = prev.findIndex(
+              (entry) =>
+                entry.severity === 'alert' &&
+                entry.streamId === inc.stream_id &&
+                !entry.incident,
+            );
+            if (matchIdx >= 0 && matchIdx < 6) {
+              const updated = [...prev];
+              updated[matchIdx] = {
+                ...updated[matchIdx],
+                message: cleanSummary,
+                incident: inc,
+              };
+              return updated;
+            }
+            prevStreamStateRef.current[inc.stream_id] = {
+              state: 'ALERT',
+              causeKey: incCauseKey,
+            };
+            const newEntry: WorkcellLogEntry = {
+              id: inc.incident_id,
+              streamId: inc.stream_id,
+              timeStr: formatClockTime(inc.timestamp_ns),
+              severity: 'alert',
+              message: cleanSummary,
+              incident: inc,
+            };
+            return [newEntry, ...prev.filter((entry) => entry.id !== inc.incident_id)].slice(
+              0,
+              32,
+            );
+          });
+        }
+      },
+      (state) => {
+        setWsState(state);
+        if (state === 'connected' && !readyLoggedRef.current) {
           readyLoggedRef.current = true;
           setEventLog((prev) => {
             if (prev.some((e) => e.id === 'sys-ready')) return prev;
@@ -210,202 +368,16 @@ export function LiveBenchTab({
                 streamId: 'system',
                 timeStr: formatNowClock(),
                 severity: 'info',
-                message: 'System ready',
+                message: IS_DEMO_MODE ? 'Recorded RTX 3050 replay ready' : 'System ready',
               },
             ];
           });
         }
-      };
+      },
+    );
 
-      ws.onmessage = (event: MessageEvent<string>) => {
-        if (!active) return;
-        try {
-          const msg = JSON.parse(event.data) as TelemetrySocketMessage;
-          if (msg.type === 'telemetry') {
-            setTelemetry(msg);
-            if (msg.running && msg.num_streams >= 1 && !switchingRef.current) {
-              setNumStreams(msg.num_streams);
-            }
-            if (msg.run_id && msg.run_id !== activeRunIdRef.current) {
-              activeRunIdRef.current = msg.run_id;
-              prevStreamStateRef.current = {};
-              setLatencyHistory([]);
-              setEventLog((prev) => {
-                const startEntry: WorkcellLogEntry = {
-                  id: `run-start-${msg.run_id}`,
-                  streamId: 'system',
-                  timeStr: formatClockTime(msg.timestamp_ns),
-                  severity: 'info',
-                  message: `Monitoring started (${msg.num_streams} ${
-                    msg.num_streams === 1 ? 'camera' : 'cameras'
-                  })`,
-                };
-                return [startEntry, ...prev.filter((e) => e.id !== startEntry.id)].slice(0, 32);
-              });
-            }
-
-            // Append real wall-clock latency sample for Performance Overview
-            if (msg.running && msg.frames_processed > 0) {
-              const lat = msg.latest_latency_ms ?? msg.mean_latency_ms;
-              const point: LatencyHistoryPoint = {
-                elapsedSec: Number(msg.elapsed_sec.toFixed(1)),
-                timeLabel: formatElapsedShort(msg.elapsed_sec),
-                decodeMs: Number(lat.decode_ms.toFixed(2)),
-                preprocessMs: Number(lat.preprocess_ms.toFixed(2)),
-                inferMs: Number(lat.infer_ms.toFixed(2)),
-                totalMs: Number(
-                  (lat.decode_ms + lat.preprocess_ms + lat.infer_ms + lat.fusion_ms).toFixed(2),
-                ),
-              };
-              setLatencyHistory((prev) => {
-                const last = prev[prev.length - 1];
-                if (last && Math.abs(last.elapsedSec - point.elapsedSec) < 0.25) {
-                  return prev;
-                }
-                return [...prev.slice(-179), point];
-              });
-            }
-
-            // Record human-readable state transitions without flooding
-            if (msg.running && msg.streams.length > 0) {
-              const additions: WorkcellLogEntry[] = [];
-              const timeStr = formatClockTime(msg.timestamp_ns);
-              for (const s of msg.streams) {
-                const prev = prevStreamStateRef.current[s.stream_id];
-                const hasVision =
-                  s.triggers.includes('vision_zone_intrusion') ||
-                  s.triggers.includes('vision_yolo_hazard');
-                const hasAudio =
-                  s.triggers.includes('audio_spectral_spike') ||
-                  s.triggers.includes('audio_autoencoder_anomaly');
-                const hasOcclusion = s.triggers.includes('sensor_fault_vision_occlusion');
-                const causeKey = hasVision
-                  ? 'vision'
-                  : hasAudio
-                    ? 'audio'
-                    : hasOcclusion
-                      ? 'occlusion'
-                      : 'hold';
-                const zoneName = formatZoneName(s.stream_id, s.zone_name);
-
-                if (s.fusion_state === 'ALERT') {
-                  const enteredAlert = !prev || prev.state !== 'ALERT';
-                  const upgradedCause =
-                    prev?.state === 'ALERT' &&
-                    prev.causeKey !== causeKey &&
-                    (causeKey === 'vision' || causeKey === 'audio' || causeKey === 'occlusion');
-                  if (enteredAlert || upgradedCause) {
-                    const summary =
-                      causeKey === 'vision'
-                        ? `Foreign object · ${zoneName}`
-                        : causeKey === 'audio'
-                          ? `Motor vibration · ${zoneName}`
-                          : causeKey === 'occlusion'
-                            ? `Vision occlusion · ${zoneName}`
-                            : `Advisory hold · ${zoneName}`;
-                    additions.push({
-                      id: `${msg.timestamp_ns}-${s.stream_id}-${causeKey}`,
-                      streamId: s.stream_id,
-                      timeStr,
-                      severity: 'alert',
-                      message: summary,
-                    });
-                  }
-                } else if (prev && prev.state === 'ALERT') {
-                  additions.push({
-                    id: `${msg.timestamp_ns}-${s.stream_id}-clear`,
-                    streamId: s.stream_id,
-                    timeStr,
-                    severity: 'normal',
-                    message: `${zoneName} cleared`,
-                  });
-                }
-
-                prevStreamStateRef.current[s.stream_id] = {
-                  state: s.fusion_state,
-                  causeKey,
-                };
-              }
-
-              if (additions.length > 0) {
-                setEventLog((prev) => [...additions, ...prev].slice(0, 32));
-              }
-            }
-          } else if (msg.type === 'preview') {
-            setPreviews((prev) => ({
-              ...prev,
-              [msg.stream_id]: msg,
-            }));
-          } else if (msg.type === 'incident') {
-            const inc = msg.incident;
-            const incCauseKey =
-              inc.cause === 'visual_obstacle'
-                ? 'vision'
-                : inc.cause === 'motor_vibration'
-                  ? 'audio'
-                  : inc.cause === 'vision_occlusion'
-                    ? 'occlusion'
-                    : 'hold';
-            const cleanSummary = formatIncidentLogMessage(inc);
-
-            setIncidents((prev) =>
-              [inc, ...prev.filter((item) => item.incident_id !== inc.incident_id)].slice(0, 40),
-            );
-            setEventLog((prev) => {
-              const matchIdx = prev.findIndex(
-                (entry) =>
-                  entry.severity === 'alert' &&
-                  entry.streamId === inc.stream_id &&
-                  !entry.incident,
-              );
-              if (matchIdx >= 0 && matchIdx < 6) {
-                const updated = [...prev];
-                updated[matchIdx] = {
-                  ...updated[matchIdx],
-                  message: cleanSummary,
-                  incident: inc,
-                };
-                return updated;
-              }
-              prevStreamStateRef.current[inc.stream_id] = {
-                state: 'ALERT',
-                causeKey: incCauseKey,
-              };
-              const newEntry: WorkcellLogEntry = {
-                id: inc.incident_id,
-                streamId: inc.stream_id,
-                timeStr: formatClockTime(inc.timestamp_ns),
-                severity: 'alert',
-                message: cleanSummary,
-                incident: inc,
-              };
-              return [newEntry, ...prev.filter((entry) => entry.id !== inc.incident_id)].slice(
-                0,
-                32,
-              );
-            });
-          }
-        } catch {
-          // Ignore malformed WS message
-        }
-      };
-
-      ws.onclose = () => {
-        if (!active) return;
-        setWsState('disconnected');
-        reconnectTimer = window.setTimeout(connect, 2000);
-      };
-
-      ws.onerror = () => {
-        ws?.close();
-      };
-    };
-
-    connect();
     return () => {
-      active = false;
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      ws?.close();
+      unsubscribe();
     };
   }, []);
 
@@ -711,10 +683,10 @@ export function LiveBenchTab({
         </div>
       )}
 
-      {/* Primary 2-Column Bento (independent vertical stacks prevent card stretching voids) */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.58fr)_minmax(0,1fr)]">
-        {/* Left Column: Live Feed + Performance Overview */}
-        <div className="flex min-w-0 flex-col gap-5">
+      {/* Primary 2-Column Bento (independent vertical stacks keep chart visible in 3-4 cam mode) */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        {/* Left Column: Live Feed + ROS 2 Event JSON Inspector */}
+        <div className="flex min-w-0 flex-col gap-4">
           <LiveFeedCard
             isRunning={isRunning}
             isAlert={isAlert}
@@ -727,19 +699,140 @@ export function LiveBenchTab({
             onInjectFault={(camId, faultType) => void handleInjectFault(camId, faultType)}
           />
 
-          <PerformanceOverviewCard
-            history={latencyHistory}
-            decodeMs={decodeMs}
-            preprocessMs={prepMs}
-            inferMs={modelMs}
-            exactTotalMs={exactTotalMs}
-            p95Ms={telemetry?.p95_total_latency_ms ?? 0}
-            hasMeasurements={hasMeasurements}
-          />
+          {/* Collapsible ROS 2 Output Payload Inspector (Expanded by default on desktop >= 1280px) */}
+          <section className="es-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setJsonOpen((prev) => !prev)}
+              aria-expanded={jsonOpen}
+              className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[#F8FAFD]"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {jsonOpen ? (
+                  <ChevronDown className="h-4 w-4 text-[#5A6A85]" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-[#5A6A85]" />
+                )}
+                <span className="text-[13.5px] font-bold text-[#14223B]">ROS 2 Event JSON</span>
+                <code className="rounded-md border border-[#E5EAF2] bg-[#F4F7FC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#5A6A85]">
+                  1.0-ros2-compat
+                </code>
+                <span
+                  className="rounded-full border border-[#DCE6F5] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#2563EB]"
+                  title="Exact serialized UTF-8 byte length of emitted ROS 2 payload"
+                >
+                  {latestEvent ? `payload_bytes: ${latestEvent.payload_bytes} B` : 'payload_bytes: —'}
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold ${
+                    latestEvent?.escalation_gate === 'ESCALATE_SERVER'
+                      ? 'border-[#FED7AA] bg-[#FFF3EB] text-[#C2410C]'
+                      : 'border-[#DCE3EF] bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                  title="Uncertainty-gated transmission policy: LOCAL_ONLY heartbeat JSON vs ESCALATE_SERVER keyframe + semantic event"
+                >
+                  {latestEvent?.escalation_gate ?? 'LOCAL_ONLY'}
+                </span>
+                <span
+                  className="rounded-full border border-[#DCE3EF] bg-[#F8FAFD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4E5D78]"
+                  title="In-RAM Gaussian blur over detected person boxes + non-invertible scalar audio statistics"
+                >
+                  Privacy: In-RAM Redacted
+                </span>
+              </div>
+              <span className="rounded-lg border border-[#E5EAF2] bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">
+                {jsonOpen ? 'Hide' : 'Show'}
+              </span>
+            </button>
+
+            {jsonOpen && (
+              <div className="border-t border-[#EEF2F7] p-4">
+                {latestEvent && (
+                  <div className="mb-3 grid grid-cols-2 gap-2 rounded-[12px] border border-[#E6EAF2] bg-[#F8FAFD] px-3.5 py-2.5 font-mono-num text-[11.5px] sm:grid-cols-4">
+                    <div>
+                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                        stream_id
+                      </span>
+                      <span className="font-bold text-[#14223B]">{latestEvent.stream_id}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                        fusion_state
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          latestEvent.fusion_state === 'ALERT' ? 'text-[#F26522]' : 'text-[#16A34A]'
+                        }`}
+                      >
+                        {latestEvent.fusion_state}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                        recommended_action_code
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          latestEvent.recommended_action_code === 'CONTINUE'
+                            ? 'text-[#16A34A]'
+                            : 'text-[#F26522]'
+                        }`}
+                      >
+                        {latestEvent.recommended_action_code}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                          payload_bytes
+                        </span>
+                        <span className="font-bold text-[#2563EB]">
+                          {latestEvent.payload_bytes} B UTF-8
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!latestEventJson}
+                        onClick={() => void handleCopyJson()}
+                        className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-white px-2.5 py-1 font-sans text-[11.5px] font-semibold text-[#14223B] hover:bg-[#EEF2F7] disabled:opacity-40"
+                      >
+                        {copied ? (
+                          <Check className="h-3.5 w-3.5 text-[#16A34A]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
+                        )}
+                        <span>{copied ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!latestEvent && (
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="font-mono-num text-[11.5px] text-[#64748B]">
+                      Waiting for live ROS 2 semantic event stream…
+                    </span>
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFD] px-2.5 py-1 text-[11.5px] font-semibold text-[#14223B] opacity-40"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                )}
+
+                <pre className="max-h-[260px] overflow-auto rounded-[12px] border border-[#E6EAF2] bg-[#FAFBFD] p-4 font-mono-num text-[12px] leading-relaxed text-[#14223B]">
+                  {latestEventJson ?? '// Start monitor to inspect live 1.0-ros2-compat JSON payload'}
+                </pre>
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* Right Column: System Status + Recent Alert + Audio + Event Log */}
-        <div className="flex min-w-0 flex-col gap-5">
+        {/* Right Column: System Status + Performance Overview + Audio + Event Log */}
+        <div className="flex min-w-0 flex-col gap-4">
           <SystemStatusPanel
             isRunning={isRunning}
             isAlert={isAlert}
@@ -754,20 +847,28 @@ export function LiveBenchTab({
             edgeRateLabel={formatDataRate(edgeBps)}
             rawRateLabel={formatDataRate(rawTotalBps)}
             statusSparkline={statusSparkline}
-            latestIncident={incidents[0] ?? null}
-            onInspectIncident={(id) => setSelectedIncidentId(id)}
+          />
+
+          <PerformanceOverviewCard
+            history={latencyHistory}
+            decodeMs={decodeMs}
+            preprocessMs={prepMs}
+            inferMs={modelMs}
+            exactTotalMs={exactTotalMs}
+            p95Ms={telemetry?.p95_total_latency_ms ?? 0}
+            hasMeasurements={hasMeasurements}
           />
 
           {/* Compact Workcell Audio Waveform */}
-          <section className="es-card p-4">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
+          <section className="es-card p-3.5">
+            <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Volume2
                   className={`h-4 w-4 ${audioAlertActive ? 'text-[#F26522]' : 'text-[#2563EB]'}`}
                 />
-                <h2 className="text-[14px] font-bold text-[#14223B]">Audio</h2>
+                <h2 className="text-[13.5px] font-bold text-[#14223B]">Audio</h2>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
                     audioAlertActive
                       ? 'bg-[#FFF1E6] text-[#EA580C]'
                       : isRunning
@@ -778,12 +879,12 @@ export function LiveBenchTab({
                   {audioAlertActive ? 'Spike' : isRunning ? 'Normal' : 'Idle'}
                 </span>
               </div>
-              <span className="font-mono-num text-[12px] font-bold text-[#14223B]">
+              <span className="font-kpi-num text-[12px] font-bold text-[#14223B]">
                 {latestAudioDb !== null ? `${latestAudioDb.toFixed(1)} dB` : '—'}
               </span>
             </div>
 
-            <div className="relative flex h-[52px] items-end gap-[3px] rounded-[10px] border border-[#E6EAF2] bg-[#F8FAFD] px-2 py-2">
+            <div className="relative flex h-[44px] items-end gap-[3px] rounded-[10px] border border-[#E6EAF2] bg-[#F8FAFD] px-2 py-1.5">
               <div
                 className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#F26522]/45"
                 style={{ bottom: '28%' }}
@@ -819,137 +920,6 @@ export function LiveBenchTab({
           />
         </div>
       </div>
-
-      {/* Collapsible ROS 2 Output Payload Inspector (Expanded by default on desktop >= 1280px) */}
-      <section className="es-card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setJsonOpen((prev) => !prev)}
-          aria-expanded={jsonOpen}
-          className="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left transition-colors hover:bg-[#F8FAFD]"
-        >
-          <div className="flex flex-wrap items-center gap-2.5">
-            {jsonOpen ? (
-              <ChevronDown className="h-4 w-4 text-[#5A6A85]" />
-            ) : (
-              <ChevronRight className="h-4 w-4 text-[#5A6A85]" />
-            )}
-            <span className="text-[13.5px] font-bold text-[#14223B]">ROS 2 Event JSON</span>
-            <code className="rounded-md border border-[#E5EAF2] bg-[#F4F7FC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#5A6A85]">
-              1.0-ros2-compat
-            </code>
-            <span
-              className="rounded-full border border-[#DCE6F5] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#2563EB]"
-              title="Exact serialized UTF-8 byte length of emitted ROS 2 payload"
-            >
-              {latestEvent ? `payload_bytes: ${latestEvent.payload_bytes} B` : 'payload_bytes: —'}
-            </span>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold ${
-                latestEvent?.escalation_gate === 'ESCALATE_SERVER'
-                  ? 'border-[#FED7AA] bg-[#FFF3EB] text-[#C2410C]'
-                  : 'border-[#DCE3EF] bg-[#F1F5F9] text-[#475569]'
-              }`}
-              title="Uncertainty-gated transmission policy: LOCAL_ONLY heartbeat JSON vs ESCALATE_SERVER keyframe + semantic event"
-            >
-              {latestEvent?.escalation_gate ?? 'LOCAL_ONLY'}
-            </span>
-            <span
-              className="rounded-full border border-[#DCE3EF] bg-[#F8FAFD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4E5D78]"
-              title="In-RAM Gaussian blur over detected person boxes + non-invertible scalar audio statistics"
-            >
-              Privacy: In-RAM Redacted
-            </span>
-          </div>
-          <span className="rounded-lg border border-[#E5EAF2] bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">
-            {jsonOpen ? 'Hide' : 'Show'}
-          </span>
-        </button>
-
-        {jsonOpen && (
-          <div className="border-t border-[#EEF2F7] p-4">
-            {latestEvent && (
-              <div className="mb-3 grid grid-cols-2 gap-2 rounded-[12px] border border-[#E6EAF2] bg-[#F8FAFD] px-3.5 py-2.5 font-mono-num text-[11.5px] sm:grid-cols-4">
-                <div>
-                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                    stream_id
-                  </span>
-                  <span className="font-bold text-[#14223B]">{latestEvent.stream_id}</span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                    fusion_state
-                  </span>
-                  <span
-                    className={`font-bold ${
-                      latestEvent.fusion_state === 'ALERT' ? 'text-[#F26522]' : 'text-[#16A34A]'
-                    }`}
-                  >
-                    {latestEvent.fusion_state}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                    recommended_action_code
-                  </span>
-                  <span
-                    className={`font-bold ${
-                      latestEvent.recommended_action_code === 'CONTINUE'
-                        ? 'text-[#16A34A]'
-                        : 'text-[#F26522]'
-                    }`}
-                  >
-                    {latestEvent.recommended_action_code}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                      payload_bytes
-                    </span>
-                    <span className="font-bold text-[#2563EB]">
-                      {latestEvent.payload_bytes} B UTF-8
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!latestEventJson}
-                    onClick={() => void handleCopyJson()}
-                    className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-white px-2.5 py-1 font-sans text-[11.5px] font-semibold text-[#14223B] hover:bg-[#EEF2F7] disabled:opacity-40"
-                  >
-                    {copied ? (
-                      <Check className="h-3.5 w-3.5 text-[#16A34A]" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
-                    )}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!latestEvent && (
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="font-mono-num text-[11.5px] text-[#64748B]">
-                  Waiting for live ROS 2 semantic event stream…
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFD] px-2.5 py-1 text-[11.5px] font-semibold text-[#14223B] opacity-40"
-                >
-                  <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
-                  <span>Copy</span>
-                </button>
-              </div>
-            )}
-
-            <pre className="max-h-[260px] overflow-auto rounded-[12px] border border-[#E6EAF2] bg-[#FAFBFD] p-4 font-mono-num text-[12px] leading-relaxed text-[#14223B]">
-              {latestEventJson ?? '// Start monitor to inspect live 1.0-ros2-compat JSON payload'}
-            </pre>
-          </div>
-        )}
-      </section>
 
       <IncidentSnapshotModal
         incidents={incidents}

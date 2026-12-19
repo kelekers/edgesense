@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Menu } from 'lucide-react';
+import { IS_DEMO_MODE } from '../api/client';
 import type { DashboardTab } from './Sidebar';
 import type { HealthResponse } from '../types/api';
 
@@ -54,13 +55,21 @@ export function HeroHeader({
   }, [popoverOpen]);
 
   const copy = TAB_COPY[activeTab];
+  const overlineText =
+    IS_DEMO_MODE && (activeTab === 'live' || activeTab === 'scaling')
+      ? `RECORDED REPLAY · ${health?.device_name ?? 'RTX 3050'}`
+      : copy.overline;
   const isOnline = Boolean(health) && !healthError;
   const pillLabel = healthError
     ? 'Offline'
     : isMonitoring
-      ? 'Live'
+      ? IS_DEMO_MODE
+        ? `Replay · ${health?.device_name ?? 'RTX 3050'}`
+        : 'Live'
       : isOnline
-        ? 'Ready'
+        ? IS_DEMO_MODE
+          ? 'Replay Paused'
+          : 'Ready'
         : 'Connecting';
   const dotColor = healthError
     ? 'bg-[#F26522]'
@@ -124,7 +133,7 @@ export function HeroHeader({
 
           <div>
             <div className="text-[10.5px] font-bold tracking-[0.13em] text-[#64748B] uppercase">
-              {copy.overline}
+              {overlineText}
             </div>
             <h1 className="mt-0.5 text-[26px] font-extrabold leading-[1.12] tracking-[-0.03em] text-[#14223B] sm:text-[30px]">
               {copy.title}

@@ -17,6 +17,7 @@
   --accent-green: #16A34A;
   --accent-blue: #2563EB;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-kpi: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -42,6 +43,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Modern proportional tabular numerals for primary KPI readouts */
+.font-kpi-num {
+  font-family: var(--font-kpi);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
 /* Elevated industrial card surface matching reference geometry */
 .es-card {
   border-radius: 16px;
@@ -52,6 +60,66 @@ body {
 
 input[type='range'] {
   accent-color: #F26522;
+}
+
+/* Precision light-mode CAD range slider */
+input[type='range'].es-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #F26522 0%,
+    #F26522 var(--range-pct, 0%),
+    #E2E8F0 var(--range-pct, 0%),
+    #E2E8F0 100%
+  );
+  cursor: pointer;
+  outline: none;
+}
+
+input[type='range'].es-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #F26522;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(20, 34, 59, 0.24), 0 0 0 1px rgba(242, 101, 34, 0.22);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+input[type='range'].es-range::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  box-shadow: 0 2px 6px rgba(20, 34, 59, 0.28), 0 0 0 3px rgba(242, 101, 34, 0.16);
+}
+
+input[type='range'].es-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(242, 101, 34, 0.28);
+}
+
+input[type='range'].es-range::-moz-range-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: #E2E8F0;
+}
+
+input[type='range'].es-range::-moz-range-progress {
+  height: 5px;
+  border-radius: 9999px;
+  background: #F26522;
+}
+
+input[type='range'].es-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #F26522;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(20, 34, 59, 0.24), 0 0 0 1px rgba(242, 101, 34, 0.22);
+  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 /* Subtle custom scrollbars for timelines & payloads */

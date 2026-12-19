@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <style>
+      .sans { font-family: 'Google Sans Flex', 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif; }
+      .mono { font-family: 'Google Sans Flex', 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="saveGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2563EB" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="960" height="540" fill="#FFFFFF"/>
+  <text x="28" y="34" class="sans" font-size="17" font-weight="700" fill="#14223B">Modelled Upstream Bandwidth vs. Anomaly Share</text>
+  <text x="28" y="55" class="sans" font-size="11.5" fill="#4E5D78">Reference cell: 4 × 1080p30 cameras + 4 × 48 kHz 24-bit mics · Full-evidence escalation (5.65 Mbps active, 0.016 Mbps heartbeat)</text>
+  <rect x="92.0" y="92.0" width="824.0" height="352.0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="92.0" y1="417.51" x2="916.0" y2="417.51" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="402.01" x2="916.0" y2="402.01" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="382.49" x2="916.0" y2="382.49" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="329.51" x2="916.0" y2="329.51" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="314.01" x2="916.0" y2="314.01" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="294.49" x2="916.0" y2="294.49" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="241.51" x2="916.0" y2="241.51" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="226.01" x2="916.0" y2="226.01" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="206.49" x2="916.0" y2="206.49" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="153.51" x2="916.0" y2="153.51" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="138.01" x2="916.0" y2="138.01" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="118.49" x2="916.0" y2="118.49" stroke="#F1F5F9" stroke-width="1"/>
+  <line x1="92.0" y1="444.00" x2="916.0" y2="444.00" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="87.0" y1="444.00" x2="92.0" y2="444.00" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="82.0" y="448.00" text-anchor="end" class="mono" font-size="11" fill="#4E5D78">0.01</text>
+  <line x1="92.0" y1="356.00" x2="916.0" y2="356.00" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="87.0" y1="356.00" x2="92.0" y2="356.00" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="82.0" y="360.00" text-anchor="end" class="mono" font-size="11" fill="#4E5D78">0.1</text>
+  <line x1="92.0" y1="268.00" x2="916.0" y2="268.00" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="87.0" y1="268.00" x2="92.0" y2="268.00" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="82.0" y="272.00" text-anchor="end" class="mono" font-size="11" fill="#4E5D78">1</text>
+  <line x1="92.0" y1="180.00" x2="916.0" y2="180.00" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="87.0" y1="180.00" x2="92.0" y2="180.00" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="82.0" y="184.00" text-anchor="end" class="mono" font-size="11" fill="#4E5D78">10</text>
+  <line x1="92.0" y1="92.00" x2="916.0" y2="92.00" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="87.0" y1="92.00" x2="92.0" y2="92.00" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="82.0" y="96.00" text-anchor="end" class="mono" font-size="11" fill="#4E5D78">100</text>
+  <line x1="167.35" y1="92.0" x2="167.35" y2="444.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,4"/>
+  <line x1="167.35" y1="444.0" x2="167.35" y2="450.0" stroke="#14223B" stroke-width="1.2"/>
+  <text x="167.35" y="466.0" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#14223B">0.5%</text>
+  <line x1="269.60" y1="444.0" x2="269.60" y2="448.0" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="269.60" y="464.0" text-anchor="middle" class="mono" font-size="10" fill="#7C8BA1">1%</text>
+  <line x1="371.85" y1="92.0" x2="371.85" y2="444.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,4"/>
+  <line x1="371.85" y1="444.0" x2="371.85" y2="450.0" stroke="#14223B" stroke-width="1.2"/>
+  <text x="371.85" y="466.0" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#14223B">2%</text>
+  <line x1="507.01" y1="444.0" x2="507.01" y2="448.0" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="507.01" y="464.0" text-anchor="middle" class="mono" font-size="10" fill="#7C8BA1">5%</text>
+  <line x1="609.26" y1="92.0" x2="609.26" y2="444.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,4"/>
+  <line x1="609.26" y1="444.0" x2="609.26" y2="450.0" stroke="#14223B" stroke-width="1.2"/>
+  <text x="609.26" y="466.0" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#14223B">10%</text>
+  <line x1="711.51" y1="444.0" x2="711.51" y2="448.0" stroke="#7C8BA1" stroke-width="1"/>
+  <text x="711.51" y="464.0" text-anchor="middle" class="mono" font-size="10" fill="#7C8BA1">20%</text>
+  <line x1="846.67" y1="92.0" x2="846.67" y2="444.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,4"/>
+  <line x1="846.67" y1="444.0" x2="846.67" y2="450.0" stroke="#14223B" stroke-width="1.2"/>
+  <text x="846.67" y="466.0" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#14223B">50%</text>
+  <path d="M 101.52,152.36 L 101.52,397.20 L 107.27,396.40 L 113.02,395.59 L 118.77,394.76 L 124.52,393.93 L 130.27,393.07 L 136.02,392.20 L 141.77,391.32 L 147.52,390.43 L 153.27,389.52 L 159.02,388.59 L 164.77,387.65 L 170.52,386.70 L 176.27,385.74 L 182.02,384.76 L 187.77,383.77 L 193.52,382.77 L 199.27,381.75 L 205.01,380.73 L 210.76,379.68 L 216.51,378.63 L 222.26,377.57 L 228.01,376.49 L 233.76,375.40 L 239.51,374.30 L 245.26,373.19 L 251.01,372.07 L 256.76,370.94 L 262.51,369.80 L 268.26,368.64 L 274.01,367.48 L 279.76,366.31 L 285.51,365.13 L 291.26,363.93 L 297.01,362.73 L 302.76,361.52 L 308.51,360.31 L 314.26,359.08 L 320.01,357.84 L 325.76,356.60 L 331.51,355.35 L 337.26,354.09 L 343.01,352.82 L 348.76,351.55 L 354.51,350.27 L 360.26,348.98 L 366.01,347.68 L 371.76,346.38 L 377.51,345.08 L 383.26,343.76 L 389.01,342.44 L 394.76,341.12 L 400.51,339.79 L 406.25,338.45 L 412.00,337.11 L 417.75,335.76 L 423.50,334.41 L 429.25,333.05 L 435.00,331.69 L 440.75,330.33 L 446.50,328.96 L 452.25,327.58 L 458.00,326.20 L 463.75,324.82 L 469.50,323.44 L 475.25,322.05 L 481.00,320.65 L 486.75,319.26 L 492.50,317.86 L 498.25,316.45 L 504.00,315.05 L 509.75,313.64 L 515.50,312.22 L 521.25,310.81 L 527.00,309.39 L 532.75,307.97 L 538.50,306.55 L 544.25,305.12 L 550.00,303.69 L 555.75,302.26 L 561.50,300.83 L 567.25,299.40 L 573.00,297.96 L 578.75,296.52 L 584.50,295.08 L 590.25,293.64 L 596.00,292.19 L 601.75,290.75 L 607.49,289.30 L 613.24,287.85 L 618.99,286.40 L 624.74,284.95 L 630.49,283.50 L 636.24,282.04 L 641.99,280.59 L 647.74,279.13 L 653.49,277.67 L 659.24,276.21 L 664.99,274.75 L 670.74,273.29 L 676.49,271.83 L 682.24,270.36 L 687.99,268.90 L 693.74,267.43 L 699.49,265.97 L 705.24,264.50 L 710.99,263.03 L 716.74,261.56 L 722.49,260.09 L 728.24,258.62 L 733.99,257.15 L 739.74,255.68 L 745.49,254.20 L 751.24,252.73 L 756.99,251.26 L 762.74,249.78 L 768.49,248.31 L 774.24,246.83 L 779.99,245.36 L 785.74,243.88 L 791.49,242.40 L 797.24,240.92 L 802.99,239.45 L 808.73,237.97 L 814.48,236.49 L 820.23,235.01 L 825.98,233.53 L 831.73,232.05 L 837.48,230.57 L 843.23,229.09 L 848.98,227.61 L 854.73,226.12 L 860.48,224.64 L 866.23,223.16 L 871.98,221.68 L 877.73,220.20 L 883.48,218.71 L 889.23,217.23 L 894.98,215.75 L 900.73,214.26 L 906.48,212.78 L 906.48,152.36 Z" fill="url(#saveGrad)"/>
+  <line x1="92.0" y1="152.36" x2="916.0" y2="152.36" stroke="#14223B" stroke-width="2.2" stroke-dasharray="9,5"/>
+  <rect x="102.0" y="128.36" width="246" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.94"/>
+  <text x="107.0" y="142.36" class="sans" font-size="11.5" font-weight="700" fill="#14223B">A · Continuous streaming (H.265 + PCM)</text>
+  <rect x="824.0" y="128.36" width="84" height="20" rx="4" fill="#14223B"/>
+  <text x="866.0" y="142.36" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#FFFFFF">20.61 Mbps</text>
+  <line x1="92.0" y1="189.45" x2="916.0" y2="189.45" stroke="#F26522" stroke-width="2.2" stroke-dasharray="6,4"/>
+  <rect x="102.0" y="165.45" width="246" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.94"/>
+  <text x="107.0" y="179.45" class="sans" font-size="11.5" font-weight="700" fill="#F26522">B · Fixed sampling (1 FPS + PCM audio)</text>
+  <rect x="830.0" y="165.45" width="78" height="20" rx="4" fill="#F26522"/>
+  <text x="869.0" y="179.45" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#FFFFFF">7.81 Mbps</text>
+  <line x1="92.0" y1="426.04" x2="916.0" y2="426.04" stroke="#7C8BA1" stroke-width="1" stroke-dasharray="2,4"/>
+  <path d="M 101.52,397.20 L 107.27,396.40 L 113.02,395.59 L 118.77,394.76 L 124.52,393.93 L 130.27,393.07 L 136.02,392.20 L 141.77,391.32 L 147.52,390.43 L 153.27,389.52 L 159.02,388.59 L 164.77,387.65 L 170.52,386.70 L 176.27,385.74 L 182.02,384.76 L 187.77,383.77 L 193.52,382.77 L 199.27,381.75 L 205.01,380.73 L 210.76,379.68 L 216.51,378.63 L 222.26,377.57 L 228.01,376.49 L 233.76,375.40 L 239.51,374.30 L 245.26,373.19 L 251.01,372.07 L 256.76,370.94 L 262.51,369.80 L 268.26,368.64 L 274.01,367.48 L 279.76,366.31 L 285.51,365.13 L 291.26,363.93 L 297.01,362.73 L 302.76,361.52 L 308.51,360.31 L 314.26,359.08 L 320.01,357.84 L 325.76,356.60 L 331.51,355.35 L 337.26,354.09 L 343.01,352.82 L 348.76,351.55 L 354.51,350.27 L 360.26,348.98 L 366.01,347.68 L 371.76,346.38 L 377.51,345.08 L 383.26,343.76 L 389.01,342.44 L 394.76,341.12 L 400.51,339.79 L 406.25,338.45 L 412.00,337.11 L 417.75,335.76 L 423.50,334.41 L 429.25,333.05 L 435.00,331.69 L 440.75,330.33 L 446.50,328.96 L 452.25,327.58 L 458.00,326.20 L 463.75,324.82 L 469.50,323.44 L 475.25,322.05 L 481.00,320.65 L 486.75,319.26 L 492.50,317.86 L 498.25,316.45 L 504.00,315.05 L 509.75,313.64 L 515.50,312.22 L 521.25,310.81 L 527.00,309.39 L 532.75,307.97 L 538.50,306.55 L 544.25,305.12 L 550.00,303.69 L 555.75,302.26 L 561.50,300.83 L 567.25,299.40 L 573.00,297.96 L 578.75,296.52 L 584.50,295.08 L 590.25,293.64 L 596.00,292.19 L 601.75,290.75 L 607.49,289.30 L 613.24,287.85 L 618.99,286.40 L 624.74,284.95 L 630.49,283.50 L 636.24,282.04 L 641.99,280.59 L 647.74,279.13 L 653.49,277.67 L 659.24,276.21 L 664.99,274.75 L 670.74,273.29 L 676.49,271.83 L 682.24,270.36 L 687.99,268.90 L 693.74,267.43 L 699.49,265.97 L 705.24,264.50 L 710.99,263.03 L 716.74,261.56 L 722.49,260.09 L 728.24,258.62 L 733.99,257.15 L 739.74,255.68 L 745.49,254.20 L 751.24,252.73 L 756.99,251.26 L 762.74,249.78 L 768.49,248.31 L 774.24,246.83 L 779.99,245.36 L 785.74,243.88 L 791.49,242.40 L 797.24,240.92 L 802.99,239.45 L 808.73,237.97 L 814.48,236.49 L 820.23,235.01 L 825.98,233.53 L 831.73,232.05 L 837.48,230.57 L 843.23,229.09 L 848.98,227.61 L 854.73,226.12 L 860.48,224.64 L 866.23,223.16 L 871.98,221.68 L 877.73,220.20 L 883.48,218.71 L 889.23,217.23 L 894.98,215.75 L 900.73,214.26 L 906.48,212.78" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="526" y="356" width="376" height="48" rx="6" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+  <line x1="540" y1="379" x2="564" y2="379" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="552" cy="379" r="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.2"/>
+  <text x="572" y="383" class="sans" font-size="11.5" font-weight="700" fill="#1D4ED8">C · Event-triggered (full-evidence profile)</text>
+  <circle cx="167.35" cy="387.23" r="8" fill="#2563EB" fill-opacity="0.14"/>
+  <circle cx="167.35" cy="387.23" r="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.6"/>
+  <line x1="167.35" y1="381.23" x2="155.35" y2="373.23" stroke="#BFDBFE" stroke-width="1.2"/>
+  <rect x="103.35" y="339.23" width="104" height="34" rx="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="155.35" y="353.73" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#14223B">0.044 Mbps</text>
+  <text x="155.35" y="366.73" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#15803D">−99.8% vs A</text>
+  <circle cx="371.85" cy="346.36" r="8" fill="#2563EB" fill-opacity="0.14"/>
+  <circle cx="371.85" cy="346.36" r="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.6"/>
+  <line x1="371.85" y1="340.36" x2="359.85" y2="332.36" stroke="#BFDBFE" stroke-width="1.2"/>
+  <rect x="307.85" y="298.36" width="104" height="34" rx="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="359.85" y="312.86" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#14223B">0.129 Mbps</text>
+  <text x="359.85" y="325.86" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#15803D">−99.4% vs A</text>
+  <circle cx="609.26" cy="288.86" r="8" fill="#2563EB" fill-opacity="0.14"/>
+  <circle cx="609.26" cy="288.86" r="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.6"/>
+  <line x1="609.26" y1="282.86" x2="597.26" y2="274.86" stroke="#BFDBFE" stroke-width="1.2"/>
+  <rect x="545.26" y="240.86" width="104" height="34" rx="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="597.26" y="255.36" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#14223B">0.579 Mbps</text>
+  <text x="597.26" y="268.36" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#15803D">−97.2% vs A</text>
+  <circle cx="846.67" cy="228.20" r="8" fill="#2563EB" fill-opacity="0.14"/>
+  <circle cx="846.67" cy="228.20" r="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.6"/>
+  <line x1="846.67" y1="233.20" x2="846.67" y2="243.20" stroke="#BFDBFE" stroke-width="1.2"/>
+  <rect x="794.67" y="243.20" width="104" height="34" rx="5" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2"/>
+  <text x="846.67" y="257.70" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#14223B">2.83 Mbps</text>
+  <text x="846.67" y="270.70" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#15803D">−86.3% vs A</text>
+  <text x="504.0" y="488" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#14223B">Anomaly share p (%, log scale)</text>
+  <text x="28" y="268.0" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#14223B" transform="rotate(-90 28 268.0)">Upstream bandwidth (Mbps, log scale)</text>
+</svg>
