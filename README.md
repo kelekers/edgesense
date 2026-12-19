@@ -15,7 +15,7 @@ No numbers are synthesized or cross-contaminated between the two subsystems.
 
 ## Cross-Modal Fusion State Machine Architecture
 
-Continuous low-cost audio monitoring (16 kHz PCM DSP RMS / spectral flux / ZCR + adaptive Z-score) runs in parallel with low-rate vision sampling in `NORMAL` state. Any audio anomaly or vision hazard/ROI intrusion immediately transitions the stream to `ALERT`, elevating vision sampling from 3 FPS to 15 FPS for a configurable 3.0 s burst window and emitting ROS 2-compatible JSON (`1.0-ros2-compat`) plus alert-only JPEG keyframes.
+Continuous low-cost audio monitoring (16 kHz PCM DSP RMS / spectral flux / ZCR + adaptive Z-score) runs in parallel with low-rate vision sampling in `NORMAL` state. Any audio anomaly, vision hazard/ROI intrusion, or sharpness-detected camera lens occlusion (`vision_trust < 0.30`) immediately transitions the stream to `ALERT`, elevating vision sampling from 3 FPS to 15 FPS for a configurable 0.5 s burst window (`alert_burst_sec = 0.5`) and emitting ROS 2-compatible JSON (`1.0-ros2-compat`, with `in_ram_pii_redacted` privacy boundary, `sensor_trust`, `uncertainty_score`, and `LOCAL_ONLY` / `ESCALATE_SERVER` gating) plus in-RAM PII-redacted alert JPEG keyframes.
 
 ```mermaid
 flowchart LR
@@ -27,54 +27,63 @@ flowchart LR
 
     subgraph SM["Per-Stream Fusion States"]
         NORM["NORMAL (Vision 3 FPS, JSON-only)"]
-        ALRT["ALERT (Vision 15 FPS, 3.0s Burst + Keyframe)"]
-        NORM -->|"Audio spike OR Vision hazard"| ALRT
+        ALRT["ALERT (Vision 15 FPS, 0.5s Burst + Keyframe)"]
+        NORM -->|"Audio spike OR Vision hazard OR Occlusion"| ALRT
         ALRT -->|"Burst timer expires & clear"| NORM
     end
 
     FSM --> SM
     SM --> PAY["ROS2-Compat JSON Event (1.0-ros2-compat)"]
-    SM -->|"ALERT only"| KF["Alert JPEG Keyframe"]
+    SM -->|"ESCALATE_SERVER only"| KF["PII-Redacted Alert JPEG Keyframe"]
 
     PAY --> BW["Bandwidth Accounting & WS Telemetry (/ws/telemetry)"]
     KF --> BW
-    PAY --> ACT["Robot Action Code (CONTINUE / REDUCE_SPEED / HOLD_TRAJECTORY)"]
+    PAY --> ACT["Advisory Action Code (CONTINUE / REDUCE_SPEED / HOLD_TRAJECTORY)"]
 ```
 
 ## Empirical Local Benchmark Results
 
-Measured with `benchmarks/scripts/run_cli_bench.py --streams 1 2 3 4 --duration 5` and saved to `benchmarks/results/bench_20261218_163715.json` (`latest.json` / `latest.csv`).
+Measured with `benchmarks/scripts/run_cli_bench.py --streams 1 2 3 4 --duration 32 --precision fp16 --audio-mode dsp --warmup-iters 25` (`seed=42`) and saved to `benchmarks/results/bench_20261219_151511.json` (`latest.json` / `latest.csv`).
 
-- **Execution Provider:** `CPUExecutionProvider` (automatic fallback from `CUDAExecutionProvider` on this host due to missing `cublasLt64_13.dll` for ONNX Runtime CUDA 13)
-- **Host CPU:** `Intel64 Family 6 Model 186 Stepping 2, GenuineIntel`
-- **Model:** `yolov8n_fp32.onnx` (640x640), **Audio Mode:** `dsp`, **Window:** 5.0 s per configuration
+- **Execution Provider:** `CUDAExecutionProvider` (FP16 CUDA Graph + persistent IOBinding)
+- **Host Accelerator:** `RTX 3050`
+- **Model:** `yolov8n_fp16.onnx` (640x640), **Audio Mode:** `dsp`, **Warmup:** 25 unmeasured iterations, **Window:** 32.0 s per configuration
 
-| Streams | Frames | Total FPS | FPS/Str | Decode (ms) | Pre (ms) | Infer (ms) | Fusion (ms) | P95 (ms) | Alerts | Edge (kbps) | Raw Red. (%) | H.264 Red. (%) |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 37 | 7.35 | 7.35 | 3.52 | 7.14 | 46.77 | 1.07 | 85.69 | 36 | 394.4 | 99.866% | 77.54% |
-| 2 | 79 | 15.80 | 7.90 | 2.47 | 3.83 | 38.95 | 1.01 | 67.85 | 77 | 791.2 | 99.866% | 77.47% |
-| 3 | 97 | 19.25 | 6.42 | 2.19 | 3.49 | 40.68 | 1.05 | 78.54 | 95 | 1166.6 | 99.868% | 77.85% |
-| 4 | 110 | 21.72 | 5.43 | 2.17 | 3.42 | 36.38 | 1.05 | 51.73 | 108 | 1531.2 | 99.870% | 78.20% |
+| Streams | Frames | Total FPS | FPS/Str | Decode (ms) | Pre (ms) | Infer (ms) | Fusion (ms) | P50 (ms) | P95 (ms) | P99 (ms) | Overdue | Alerts | Alert Share | KF Sent | KF Bytes | Edge (kbps) | Raw Red. (%) | H.264 Red. (%) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 162 | 5.06 | 5.06 | 1.74 | 1.06 | 19.31 | 0.98 | 15.94 | 56.75 | 63.68 | 0 | 99 | 60.74% | 13 | 561,967 | 163.6 | 99.945% | 90.68% |
+| 2 | 290 | 9.06 | 4.53 | 1.69 | 1.06 | 23.34 | 0.87 | 27.37 | 51.91 | 62.37 | 0 | 157 | 53.77% | 21 | 914,092 | 269.0 | 99.954% | 92.34% |
+| 3 | 442 | 13.81 | 4.60 | 1.74 | 1.10 | 16.45 | 0.92 | 17.84 | 30.86 | 33.25 | 0 | 236 | 53.03% | 32 | 1,380,676 | 406.2 | 99.954% | 92.29% |
+| 4 | 598 | 18.69 | 4.67 | 1.57 | 1.02 | 12.86 | 0.84 | 12.42 | 29.17 | 30.55 | 0 | 317 | 52.66% | 43 | 1,856,381 | 546.0 | 99.954% | 92.23% |
+
+**Per-Stream Fusion State Durations (`NORMAL` / `ALERT` over 32.0 s):**
+- **1 stream:** `cam_01` 23.08 s / 8.92 s
+- **2 streams:** `cam_01` 23.02 s / 8.98 s · `cam_02` 25.80 s / 6.20 s
+- **3 streams:** `cam_01` 22.91 s / 9.09 s · `cam_02` 26.04 s / 5.96 s · `cam_03` 25.99 s / 6.01 s
+- **4 streams:** `cam_01` 23.00 s / 9.01 s · `cam_02` 25.91 s / 6.09 s · `cam_03` 25.73 s / 6.28 s · `cam_04` 25.86 s / 6.14 s
 
 **Bandwidth Accounting Basis:**
 - **Raw baseline:** Uncompressed `640x640x3` RGB @ 30 FPS (`294.9 Mbps/stream`) + `16 kHz` 16-bit mono PCM (`256 kbps/stream`).
 - **H.264 baseline:** Estimated `1.5 Mbps/stream` H.264 video + `256 kbps/stream` raw PCM (`1.756 Mbps/stream`).
-- **Filtered edge output:** Measured UTF-8 ROS 2 JSON payload bytes + ALERT-only JPEG keyframe bytes divided by measured run duration (`394.4` to `1531.2 kbps` across 1–4 streams, achieving **99.87% reduction vs. raw** and **77.5%–78.2% reduction vs. H.264** even under heavy injected alert activity).
+- **Filtered edge output:** Measured UTF-8 ROS 2 JSON payload bytes + `ESCALATE_SERVER` PII-redacted JPEG keyframe bytes divided by measured run duration (`163.6` to `546.0 kbps` across 1–4 streams, achieving **99.945%–99.954% reduction vs. raw** and **90.68%–92.34% reduction vs. H.264** with `0` overdue frames).
 
 ## Analytical Jetson Hardware Sizing Takeaway
 
-Analytical Roofline sizing (`POST /api/jetson/estimate`) for a reference multi-modal workload (`1080p @ 15 FPS`, `4 cameras + 4 mics`, `YOLOv8n 8.7 GFLOPs`, `INT8`, `0.35` effective utilization, `dsp` audio):
+Analytical Roofline sizing (`POST /api/jetson/estimate`) in the default **`industrial_24_7`** deployment mode (fanless IP65 thermal/pipeline derating, 80% safe RAM ceiling, 3.2 GB OS + ROS 2 + DeepStream stack, ~0.45 GB/stream context, and no-NVENC / no-NVDLA contention penalties) for a reference multi-modal workload (`1080p @ 15 FPS`, `4 cameras + 4 mics`, `YOLOv8n 8.7 GFLOPs`, `INT8`, `0.35` effective utilization, `dsp` audio):
 
-| Jetson Module | NVDEC Max Pairs | Compute Max Pairs | Memory Max Pairs | Max Supported Pairs | Primary Bottleneck | HW NVENC | W / Stream | USD / Stream |
-| :--- |---:|---:|---:|---:| :--- | :--- |---:|---:|
-| **Jetson Orin Nano 8GB** (15 W) | 22 | 53 | 25 | **22** | `DECODE_BOUND` | **No** | 0.682 W | $13.59 |
-| **Jetson Orin NX 16GB** (25 W) | 36 | 134 | 61 | **36** | `DECODE_BOUND` | Yes (12x) | 0.694 W | $16.64 |
-| **Jetson AGX Orin 32GB** (40 W) | 44 | 268 | 135 | **44** | `DECODE_BOUND` | Yes (14x) | 0.909 W | $20.43 |
-| **Jetson AGX Orin 64GB** (60 W) | 48 | 368 | 285 | **48** | `DECODE_BOUND` | Yes (16x) | 1.250 W | $33.31 |
+| Jetson Module | Decode Max | Compute Max | Memory Max | Max Pairs | Primary Bottleneck | HW NVENC / NVDLA | W / Stream | EUR / Stream | Status |
+| :--- |---:|---:|---:|---:| :--- | :--- |---:|---:| :--- |
+| **Jetson Orin Nano 8GB** (15 W) | 3 | 14 | 5 | **3** | `DECODE_BOUND` | No / 0 | 5.000 W | €223.00 | Prototype Only |
+| **Jetson Orin NX 16GB** (25 W) | 12 | 65 | 19 | **12** | `DECODE_BOUND` | Yes (12x) / 2x | 2.083 W | €141.58 | **Recommended (24/7)** |
+| **Jetson AGX Orin 32GB** (40 W) | 14 | 130 | 47 | **14** | `DECODE_BOUND` | Yes (14x) / 2x | 2.857 W | €214.21 | Fanless 24/7 |
+| **Jetson AGX Orin 64GB** (60 W) | 16 | 179 | 102 | **16** | `DECODE_BOUND` | Yes (16x) / 2x | 3.750 W | €327.19 | Fanless 24/7 |
+
+*(Un-derated module-level ceilings remain inspectable via `deployment_mode: "theoretical_roofline"` in `POST /api/jetson/estimate` and Dashboard Tab 3.)*
 
 **Key Architectural Findings:**
-1. **Orin Nano Lacks Hardware NVENC:** Unlike Orin NX and AGX Orin, Jetson Orin Nano 8GB has **zero hardware NVENC video encoders**. Re-encoding or forwarding continuous video streams off an Orin Nano forces software H.264/H.265 encoding onto CPU cores, rapidly exhausting thermal and CPU headroom. Edge-side semantic filtering (JSON events + alert-only JPEG keyframes) is therefore an architectural requirement—not just a network optimization—for deploying Orin Nano at $13.59/stream.
-2. **Decode Ceiling Precedes INT8 Compute on Lightweight Detectors:** For YOLOv8n-class models (`8.7 GFLOPs`) in INT8 TensorRT, all four Orin tiers hit the NVDEC hardware decode ceiling before Tensor Core compute or unified LPDDR5 RAM saturates. Heavier backbones or FP16 precision shift the regime to `COMPUTE_BOUND` or `MEMORY_BOUND`, which can be inspected interactively in Dashboard Tab 3.
+1. **Orin NX 16GB Is the 24/7 Industrial Sweet Spot:** Under realistic fanless IP65 24/7 constraints, **Jetson Orin NX 16GB** (`€1,699` fanless industrial system reference, `2x NVDLA`, hardware NVDEC + NVENC) supports up to **12 camera+mic pairs** at **€141.58/stream** and **2.083 W/stream**, making it the recommended production tier for 4–12 camera SME workcells.
+2. **Orin Nano Lacks Hardware NVENC and NVDLA:** Jetson Orin Nano 8GB has **zero hardware NVENC video encoders and zero NVDLA cores**, limiting it to **3 pairs** (`Prototype Only`, infeasible for a 4-camera 24/7 workcell). Re-encoding or forwarding continuous video streams off an Orin Nano forces software x264 encoding onto CPU cores, making edge-side semantic filtering (JSON events + alert-only JPEG keyframes) an architectural necessity rather than just a network optimization.
+3. **Decode Ceiling Precedes INT8 Compute on Lightweight Detectors:** For YOLOv8n-class models (`8.7 GFLOPs`) in INT8 TensorRT, all four Orin tiers hit the derated NVDEC decode ceiling (`3 / 12 / 14 / 16`) before Tensor Core compute (`14 / 65 / 130 / 179`) or unified LPDDR5 RAM (`5 / 19 / 47 / 102`) saturates. Heavier backbones or FP16 precision shift the regime to `COMPUTE_BOUND` or `MEMORY_BOUND`, which can be inspected interactively in Dashboard Tab 3.
 
 ## Quickstart (Windows PowerShell)
 
@@ -112,7 +121,7 @@ Open `http://localhost:5173` for the three-tab telemetry UI:
 
 ```powershell
 # Run 1-4 stream empirical benchmark (saves JSON + CSV to benchmarks/results/)
-.\.venv\Scripts\python.exe benchmarks\scripts\run_cli_bench.py --streams 1 2 3 4 --duration 5
+.\.venv\Scripts\python.exe benchmarks\scripts\run_cli_bench.py --streams 1 2 3 4 --duration 32 --precision fp16 --audio-mode dsp --warmup-iters 25
 
 # Run backend test suite
 .\.venv\Scripts\pytest.exe -v
