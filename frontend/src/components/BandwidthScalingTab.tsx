@@ -140,51 +140,49 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
 
   return (
     <div className="space-y-5">
-      {/* Header & Controls */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[6px] border border-[#E4E4E7] bg-[#FFFFFF] px-5 py-4">
-        <div>
-          <h2 className="text-[16px] font-bold tracking-tight text-[#18181B]">
-            Multi-Camera Scaling &amp; Network Savings
-          </h2>
-          <p className="mt-0.5 text-[13px] text-[#52525B]">
-            Measured directly on {hwLabel} across 1 to 4 concurrent workcell cameras.
-          </p>
-        </div>
-
+      {/* Compact Action Bar */}
+      <section className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#E5EAF2] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#14223B] shadow-[0_2px_8px_rgba(20,34,59,0.03)]">
+            <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+            {hwLabel}
+          </span>
+
           {data && data.live_runs.length > 0 && (
-            <div className="inline-flex rounded-[6px] border border-[#E4E4E7] bg-[#F7F7F5] p-0.5 text-[12px]">
+            <div className="inline-flex rounded-[10px] border border-[#E6EAF2] bg-white p-1 text-[12px]">
               <button
                 type="button"
                 onClick={() => setSourceMode('saved')}
-                className={`rounded-[4px] px-3 py-1 font-semibold transition-colors ${
+                className={`rounded-[7px] px-3 py-1 font-semibold transition-colors ${
                   sourceMode === 'saved'
-                    ? 'bg-[#18181B] text-[#FFFFFF]'
-                    : 'text-[#52525B] hover:text-[#18181B]'
+                    ? 'bg-[#14223B] text-white'
+                    : 'text-[#5A6A85] hover:text-[#14223B]'
                 }`}
               >
-                Saved Runs (<span className="font-mono-num">{data.latest_report?.runs.length ?? 0}</span>)
+                Saved (<span className="font-mono-num">{data.latest_report?.runs.length ?? 0}</span>)
               </button>
               <button
                 type="button"
                 onClick={() => setSourceMode('live')}
-                className={`rounded-[4px] px-3 py-1 font-semibold transition-colors ${
+                className={`rounded-[7px] px-3 py-1 font-semibold transition-colors ${
                   sourceMode === 'live'
-                    ? 'bg-[#18181B] text-[#FFFFFF]'
-                    : 'text-[#52525B] hover:text-[#18181B]'
+                    ? 'bg-[#14223B] text-white'
+                    : 'text-[#5A6A85] hover:text-[#14223B]'
                 }`}
               >
-                This Session (<span className="font-mono-num">{data.live_runs.length}</span>)
+                Session (<span className="font-mono-num">{data.live_runs.length}</span>)
               </button>
             </div>
           )}
+        </div>
 
-          <div className="inline-flex items-center overflow-hidden rounded-[6px] border border-[#E4E4E7] bg-[#FFFFFF]">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center overflow-hidden rounded-[11px] border border-[#E2E8F0] bg-white shadow-2xs">
             <select
               aria-label="Export format"
               value={exportFormat}
               onChange={(e) => setExportFormat(e.target.value as BenchExportFormat)}
-              className="bg-transparent px-2.5 py-1.5 text-[12px] font-medium text-[#18181B] focus:outline-none"
+              className="bg-transparent px-3 py-2 text-[12px] font-semibold text-[#14223B] focus:outline-none"
             >
               <option value="md">Markdown</option>
               <option value="csv">CSV</option>
@@ -194,7 +192,7 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
               type="button"
               onClick={() => void handleExport()}
               disabled={exporting || runs.length === 0}
-              className="inline-flex items-center gap-1.5 border-l border-[#E4E4E7] bg-[#EA580C] px-3 py-1.5 text-[12px] font-semibold text-[#FFFFFF] hover:bg-[#C2410C] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-[#F26522] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#DC5415] disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{exporting ? 'Exporting…' : 'Export'}</span>
@@ -205,7 +203,7 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#E4E4E7] bg-[#F7F7F5] px-3 py-1.5 text-[12px] font-semibold text-[#18181B] hover:bg-[#EFEFED] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[11px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#14223B] transition-colors hover:bg-[#F8FAFD] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -214,21 +212,16 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
       </section>
 
       {error && (
-        <div className="rounded-[6px] border border-[#EA580C]/40 bg-[#FFF7ED] px-4 py-2.5 text-[13px] text-[#9A3412]">
+        <div className="rounded-[12px] border border-[#F26522]/35 bg-[#FFF3EB] px-4 py-2.5 text-[13px] font-medium text-[#9A3412]">
           {error}
         </div>
       )}
 
       {/* Charts */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-[6px] border border-[#E4E4E7] bg-[#FFFFFF] p-5">
-          <div className="mb-4">
-            <h3 className="text-[14px] font-semibold text-[#18181B]">
-              Speed &amp; Frame Time by Camera Count
-            </h3>
-            <p className="text-[12px] text-[#71717A]">
-              Frames processed per second vs average and 95th-percentile frame latency
-            </p>
+        <div className="es-card p-5">
+          <div className="mb-3">
+            <h3 className="text-[14.5px] font-bold text-[#14223B]">Throughput &amp; Latency</h3>
           </div>
           <div className="h-[280px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -236,82 +229,96 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
                 data={scalingChartData}
                 margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E7" />
+                <CartesianGrid vertical={false} stroke="#EEF2F7" />
                 <XAxis
                   dataKey="cameras"
-                  tick={{ fontSize: 12, fill: '#18181B', fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{
+                    fontSize: 12,
+                    fill: '#14223B',
+                    fontFamily: 'Plus Jakarta Sans, sans-serif',
+                  }}
                 />
                 <YAxis
                   yAxisId="fps"
-                  tick={{ fontSize: 11, fill: '#52525B', fontFamily: 'JetBrains Mono, monospace' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono, monospace' }}
                   label={{
                     value: 'FPS',
                     angle: -90,
                     position: 'insideLeft',
-                    style: { fontSize: 11, fill: '#52525B' },
+                    style: { fontSize: 11, fill: '#64748B' },
                   }}
                 />
                 <YAxis
                   yAxisId="ms"
                   orientation="right"
-                  tick={{ fontSize: 11, fill: '#EA580C', fontFamily: 'JetBrains Mono, monospace' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#F26522', fontFamily: 'JetBrains Mono, monospace' }}
                   label={{
                     value: 'Frame Time (ms)',
                     angle: 90,
                     position: 'insideRight',
-                    style: { fontSize: 11, fill: '#EA580C' },
+                    style: { fontSize: 11, fill: '#F26522' },
                   }}
                 />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
-                    border: '1px solid #E4E4E7',
-                    borderRadius: '6px',
+                    border: '1px solid #E6EAF2',
+                    borderRadius: '12px',
+                    boxShadow: '0 8px 24px rgba(20, 34, 59, 0.10)',
                     fontSize: '12px',
                     fontFamily: 'Plus Jakarta Sans, sans-serif',
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar yAxisId="fps" dataKey="totalFps" name="Total FPS" fill="#18181B" barSize={26} />
+                <Bar
+                  yAxisId="fps"
+                  dataKey="totalFps"
+                  name="Total FPS"
+                  fill="#14223B"
+                  radius={[6, 6, 0, 0]}
+                  barSize={24}
+                />
                 <Bar
                   yAxisId="fps"
                   dataKey="perStreamFps"
-                  name="FPS / Camera"
-                  fill="#A1A1AA"
-                  barSize={26}
+                  name="FPS/Cam"
+                  fill="#93C5FD"
+                  radius={[6, 6, 0, 0]}
+                  barSize={24}
                 />
                 <Line
                   yAxisId="ms"
                   type="monotone"
                   dataKey="meanLatencyMs"
-                  name="Avg Frame Time (ms)"
-                  stroke="#EA580C"
-                  strokeWidth={2}
-                  dot={{ r: 3.5 }}
+                  name="Avg (ms)"
+                  stroke="#F26522"
+                  strokeWidth={2.2}
+                  dot={{ r: 3.5, fill: '#F26522' }}
                 />
                 <Line
                   yAxisId="ms"
                   type="monotone"
                   dataKey="p95LatencyMs"
-                  name="95th Percentile (ms)"
-                  stroke="#71717A"
+                  name="P95 (ms)"
+                  stroke="#2563EB"
                   strokeWidth={2}
                   strokeDasharray="4 3"
-                  dot={{ r: 3 }}
+                  dot={{ r: 3, fill: '#2563EB' }}
                 />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-[6px] border border-[#E4E4E7] bg-[#FFFFFF] p-5">
-          <div className="mb-4">
-            <h3 className="text-[14px] font-semibold text-[#18181B]">
-              Network Traffic Comparison (Log Scale)
-            </h3>
-            <p className="text-[12px] text-[#71717A]">
-              Uncompressed video vs standard H.264 cameras vs EdgeSense event output
-            </p>
+        <div className="es-card p-5">
+          <div className="mb-3">
+            <h3 className="text-[14.5px] font-bold text-[#14223B]">Bandwidth (Log Scale)</h3>
           </div>
           <div className="h-[280px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -319,16 +326,24 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
                 data={bandwidthChartData}
                 margin={{ top: 10, right: 12, left: 8, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E7" />
+                <CartesianGrid vertical={false} stroke="#EEF2F7" />
                 <XAxis
                   dataKey="cameras"
-                  tick={{ fontSize: 12, fill: '#18181B', fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{
+                    fontSize: 12,
+                    fill: '#14223B',
+                    fontFamily: 'Plus Jakarta Sans, sans-serif',
+                  }}
                 />
                 <YAxis
                   scale="log"
                   domain={[10, 'auto']}
                   allowDataOverflow
-                  tick={{ fontSize: 11, fill: '#52525B', fontFamily: 'JetBrains Mono, monospace' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono, monospace' }}
                   tickFormatter={(v) => {
                     const num = Number(v);
                     if (num >= 1000) return `${(num / 1000).toFixed(0)} MB/s`;
@@ -339,97 +354,110 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
                   formatter={(val) => `${Number(val ?? 0).toLocaleString()} KB/s`}
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
-                    border: '1px solid #E4E4E7',
-                    borderRadius: '6px',
+                    border: '1px solid #E6EAF2',
+                    borderRadius: '12px',
+                    boxShadow: '0 8px 24px rgba(20, 34, 59, 0.10)',
                     fontSize: '12px',
                     fontFamily: 'Plus Jakarta Sans, sans-serif',
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="rawRgbKBps" name="Raw Video + Audio" fill="#D4D4D8" />
-                <Bar dataKey="h264EstKBps" name="Compressed H.264" fill="#71717A" />
-                <Bar dataKey="filteredEdgeKBps" name="EdgeSense Events" fill="#15803D" />
+                <Bar
+                  dataKey="rawRgbKBps"
+                  name="Raw Video"
+                  fill="#CBD5E1"
+                  radius={[6, 6, 0, 0]}
+                />
+                <Bar
+                  dataKey="h264EstKBps"
+                  name="H.264"
+                  fill="#2563EB"
+                  radius={[6, 6, 0, 0]}
+                />
+                <Bar
+                  dataKey="filteredEdgeKBps"
+                  name="Edge Events"
+                  fill="#16A34A"
+                  radius={[6, 6, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
       </section>
 
-      {/* Clean Data Table */}
-      <section className="overflow-hidden rounded-[6px] border border-[#E4E4E7] bg-[#FFFFFF]">
-        <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-3.5">
-          <h3 className="text-[14px] font-semibold text-[#18181B]">Measured Benchmark Runs</h3>
-          <span className="text-[12px] text-[#71717A]">
-            <span className="font-mono-num font-semibold text-[#18181B]">{runs.length}</span>{' '}
-            {runs.length === 1 ? 'run' : 'runs'} loaded
+      {/* Measured Data Table */}
+      <section className="es-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#EEF2F7] px-5 py-3.5">
+          <h3 className="text-[14.5px] font-bold text-[#14223B]">Benchmark Runs</h3>
+          <span className="rounded-full bg-[#F4F7FC] px-2.5 py-0.5 font-mono-num text-[12px] font-semibold text-[#5A6A85]">
+            {runs.length} {runs.length === 1 ? 'run' : 'runs'}
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[13px]">
+          <table className="w-full border-collapse text-left text-[12.5px]">
             <thead>
-              <tr className="border-b border-[#E4E4E7] bg-[#F7F7F5] text-[12px] font-semibold text-[#52525B]">
-                <th className="px-4 py-2.5">Cameras</th>
-                <th className="px-3 py-2.5 text-right">Frames</th>
-                <th className="px-3 py-2.5 text-right">Total FPS</th>
-                <th className="px-3 py-2.5 text-right">FPS / Cam</th>
-                <th className="px-3 py-2.5 text-right">AI Time</th>
-                <th className="px-3 py-2.5 text-right">Avg Frame</th>
-                <th className="px-3 py-2.5 text-right">P95 Frame</th>
-                <th className="px-3 py-2.5 text-right">Raw Video</th>
-                <th className="px-3 py-2.5 text-right">H.264 Est.</th>
-                <th className="px-3 py-2.5 text-right">Edge Sent</th>
-                <th className="px-3 py-2.5 text-right">Saved vs Raw</th>
-                <th className="px-4 py-2.5 text-right">Saved vs H.264</th>
+              <tr className="border-b border-[#EEF2F7] bg-[#F8FAFD] text-[11.5px] font-semibold text-[#5A6A85]">
+                <th className="px-4 py-3">Cams</th>
+                <th className="px-3 py-3 text-right">Frames</th>
+                <th className="px-3 py-3 text-right">Total FPS</th>
+                <th className="px-3 py-3 text-right">FPS/Cam</th>
+                <th className="px-3 py-3 text-right">Infer</th>
+                <th className="px-3 py-3 text-right">Avg</th>
+                <th className="px-3 py-3 text-right">P95</th>
+                <th className="px-3 py-3 text-right">Raw</th>
+                <th className="px-3 py-3 text-right">H.264</th>
+                <th className="px-3 py-3 text-right">Edge</th>
+                <th className="px-3 py-3 text-right">vs Raw</th>
+                <th className="px-4 py-3 text-right">vs H.264</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E4E7]">
+            <tbody className="divide-y divide-[#EEF2F7]">
               {runs.length > 0 ? (
                 runs.map((r, i) => (
-                  <tr key={`${r.num_streams}-${r.duration_sec}-${i}`} className="hover:bg-[#F7F7F5]/60">
-                    <td className="px-4 py-2.5 font-mono-num font-semibold text-[#18181B]">
+                  <tr key={`${r.num_streams}-${r.duration_sec}-${i}`} className="hover:bg-[#F8FAFD]">
+                    <td className="px-4 py-3 font-mono-num font-bold text-[#14223B]">
                       {r.num_streams}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#52525B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#5A6A85]">
                       {r.frames_processed}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-[#18181B]">
+                    <td className="px-3 py-3 text-right font-mono-num font-bold text-[#14223B]">
                       {r.achieved_total_fps.toFixed(1)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#52525B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#5A6A85]">
                       {r.achieved_per_stream_fps.toFixed(1)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#18181B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#14223B]">
                       {r.mean_latency_ms.infer_ms.toFixed(1)} ms
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#18181B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#14223B]">
                       {r.mean_latency_ms.total_ms.toFixed(1)} ms
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#EA580C]">
+                    <td className="px-3 py-3 text-right font-mono-num font-semibold text-[#F26522]">
                       {r.p95_total_latency_ms.toFixed(1)} ms
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#52525B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#5A6A85]">
                       {(bpsToKBps(r.bandwidth.raw_video_bps + r.bandwidth.raw_audio_bps) / 1000).toFixed(1)} MB/s
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num text-[#52525B]">
+                    <td className="px-3 py-3 text-right font-mono-num text-[#5A6A85]">
                       {bpsToKBps(r.bandwidth.encoded_h264_est_bps + r.bandwidth.raw_audio_bps).toFixed(0)} KB/s
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-[#15803D]">
+                    <td className="px-3 py-3 text-right font-mono-num font-bold text-[#16A34A]">
                       {bpsToKBps(r.bandwidth.filtered_edge_bps).toFixed(1)} KB/s
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono-num font-semibold text-[#15803D]">
+                    <td className="px-3 py-3 text-right font-mono-num font-bold text-[#16A34A]">
                       {r.bandwidth.reduction_pct.toFixed(2)}%
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono-num font-semibold text-[#15803D]">
+                    <td className="px-4 py-3 text-right font-mono-num font-bold text-[#16A34A]">
                       {r.bandwidth.h264_reduction_pct.toFixed(1)}%
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={12} className="px-4 py-8 text-center text-[13px] text-[#71717A]">
-                    {loading
-                      ? 'Loading measured benchmark runs…'
-                      : 'No benchmark runs recorded yet. Start a live monitoring run or run the CLI benchmark.'}
+                  <td colSpan={12} className="px-4 py-8 text-center text-[13px] text-[#7C8BA1]">
+                    {loading ? 'Loading…' : 'No benchmark runs yet.'}
                   </td>
                 </tr>
               )}

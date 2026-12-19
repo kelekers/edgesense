@@ -2,15 +2,20 @@
 
 :root {
   color-scheme: light;
-  --surface-canvas: #F7F7F5;
+  --surface-canvas: #F4F6FB;
+  --surface-sidebar: #F8FAFD;
   --surface-panel: #FFFFFF;
-  --surface-subtle: #F4F4F2;
-  --border-hairline: #E4E4E7;
-  --ink-primary: #18181B;
-  --ink-secondary: #52525B;
-  --ink-muted: #71717A;
-  --accent-orange: #EA580C;
-  --accent-green: #15803D;
+  --surface-subtle: #EFF3F9;
+  --border-hairline: #E5EAF2;
+  --border-strong: #D5DCE8;
+  --ink-navy: #14223B;
+  --ink-primary: #14223B;
+  --ink-secondary: #4E5D78;
+  --ink-muted: #7C8BA1;
+  --accent-orange: #F26522;
+  --accent-orange-hover: #DC5415;
+  --accent-green: #16A34A;
+  --accent-blue: #2563EB;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -31,12 +36,39 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Strictly reserved for live numbers and JSON code blocks */
+/* Strictly reserved for live numbers, timestamps, and JSON payloads */
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
+/* Elevated industrial card surface matching reference geometry */
+.es-card {
+  border-radius: 16px;
+  border: 1px solid #E6EAF2;
+  background-color: #FFFFFF;
+  box-shadow: 0 2px 12px rgba(20, 34, 59, 0.04);
+}
+
 input[type='range'] {
-  accent-color: #EA580C;
+  accent-color: #F26522;
+}
+
+/* Subtle custom scrollbars for timelines & payloads */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
 }
