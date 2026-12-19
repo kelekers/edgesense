@@ -46,7 +46,7 @@ interface Subscriber {
 
 let healthPromise: Promise<HealthResponse> | null = null;
 let resultsPromise: Promise<BenchResultsResponse> | null = null;
-let replayPromise: Promise<ReplayBundle> | null = null;
+const replayPromises = new Map<number, Promise<ReplayBundle>>();
 
 async function loadJson<T>(path: string): Promise<T> {
   const res = await fetch(path);
@@ -70,16 +70,23 @@ export function loadDemoResults(): Promise<BenchResultsResponse> {
   return resultsPromise;
 }
 
-function loadDemoReplay(): Promise<ReplayBundle> {
-  if (!replayPromise) {
-    replayPromise = loadJson<ReplayBundle>('/demo/replay.json');
-  }
-  return replayPromise;
+function clampStreamCount(n: number): number {
+  return Math.max(1, Math.min(4, Math.round(n)));
+}
+
+function loadDemoReplay(numStreams: number): Promise<ReplayBundle> {
+  const count = clampStreamCount(numStreams);
+  const existing = replayPromises.get(count);
+  if (existing) return existing;
+  const p = loadJson<ReplayBundle>(`/demo/replay_${count}.json`);
+  replayPromises.set(count, p);
+  return p;
 }
 
 class DemoReplayController {
   private subscribers = new Set<Subscriber>();
   private bundle: ReplayBundle | null = null;
+  private activeStreams = 1;
   private running = false;
   private playheadMs = 0;
   private nextEventIdx = 0;
@@ -96,7 +103,7 @@ class DemoReplayController {
     this.subscribers.add(sub);
     onStateChange('connecting');
 
-    void loadDemoReplay()
+    void loadDemoReplay(this.activeStreams)
       .then((bundle) => {
         if (!this.subscribers.has(sub)) return;
         this.bundle = bundle;
@@ -168,7 +175,7 @@ class DemoReplayController {
   private stampTelemetry(msg: TelemetryMessage): TelemetryMessage {
     return {
       ...msg,
-      run_id: `demo-replay-${this.loopCounter}`,
+      run_id: `demo-replay-${this.activeStreams}c-${this.loopCounter}`,
       running: this.running,
     };
   }
@@ -214,8 +221,17 @@ class DemoReplayController {
     }
   }
 
-  async start(_payload: BenchStartRequest): Promise<BenchStatusResponse> {
-    this.bundle = await loadDemoReplay();
+  async start(payload: BenchStartRequest): Promise<BenchStatusResponse> {
+    const nextStreams = clampStreamCount(payload.num_streams);
+    const streamChanged = nextStreams !== this.activeStreams || this.bundle?.num_streams !== nextStreams;
+    this.activeStreams = nextStreams;
+    this.bundle = await loadDemoReplay(nextStreams);
+    if (streamChanged) {
+      this.loopCounter += 1;
+      this.playheadMs = 0;
+      this.nextEventIdx = 0;
+      this.lastTelemetry = null;
+    }
     this.startPlayback();
     return this.getStatus();
   }
@@ -233,7 +249,7 @@ class DemoReplayController {
   }
 
   async injectFault(payload: BenchInjectFaultRequest): Promise<{ ok: boolean }> {
-    this.bundle = await loadDemoReplay();
+    this.bundle = await loadDemoReplay(this.activeStreams);
     if (!this.running) {
       this.startPlayback();
     }
@@ -249,8 +265,8 @@ class DemoReplayController {
     return {
       measurement_source: 'empirical_local',
       running: this.running,
-      run_id: `demo-replay-${this.loopCounter}`,
-      num_streams: this.bundle?.num_streams ?? 4,
+      run_id: `demo-replay-${this.activeStreams}c-${this.loopCounter}`,
+      num_streams: this.activeStreams,
       precision: 'fp16',
       audio_mode: 'dsp',
       execution_provider: health.execution_provider,
@@ -262,7 +278,7 @@ class DemoReplayController {
   }
 
   async getIncidents(): Promise<IncidentsListResponse> {
-    const bundle = await loadDemoReplay();
+    const bundle = await loadDemoReplay(this.activeStreams);
     return {
       measurement_source: 'empirical_local',
       incidents: bundle.incidents,

@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
   Crosshair,
   Play,
   Square,
@@ -140,7 +136,7 @@ export function LiveBenchTab({
   onMonitoringStateChange,
   onSparklineSamplesChange,
 }: LiveBenchTabProps) {
-  const [numStreams, setNumStreams] = useState<number>(IS_DEMO_MODE ? 4 : 1);
+  const [numStreams, setNumStreams] = useState<number>(1);
   const [precision, setPrecision] = useState<ModelPrecision>('fp16');
   const [wsState, setWsState] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [telemetry, setTelemetry] = useState<TelemetryMessage | null>(null);
@@ -151,10 +147,6 @@ export function LiveBenchTab({
   const [latencyHistory, setLatencyHistory] = useState<LatencyHistoryPoint[]>([]);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [jsonOpen, setJsonOpen] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth >= 1280,
-  );
-  const [copied, setCopied] = useState<boolean>(false);
 
   const switchingRef = useRef<boolean>(false);
   const activeRunIdRef = useRef<string | null>(null);
@@ -571,23 +563,6 @@ export function LiveBenchTab({
     [latencyHistory],
   );
 
-  const latestEvent = telemetry?.latest_event ?? null;
-  const latestEventJson = useMemo(() => {
-    if (!latestEvent) return null;
-    return JSON.stringify(latestEvent, null, 2);
-  }, [latestEvent]);
-
-  const handleCopyJson = async () => {
-    if (!latestEventJson) return;
-    try {
-      await navigator.clipboard.writeText(latestEventJson);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
   return (
     <div className="space-y-5">
       {/* Floating Control Toolbar Row matching reference */}
@@ -685,7 +660,7 @@ export function LiveBenchTab({
 
       {/* Primary 2-Column Bento (independent vertical stacks keep chart visible in 3-4 cam mode) */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        {/* Left Column: Live Feed + ROS 2 Event JSON Inspector */}
+        {/* Left Column: Live Feed */}
         <div className="flex min-w-0 flex-col gap-4">
           <LiveFeedCard
             isRunning={isRunning}
@@ -698,137 +673,6 @@ export function LiveBenchTab({
             streamById={streamById}
             onInjectFault={(camId, faultType) => void handleInjectFault(camId, faultType)}
           />
-
-          {/* Collapsible ROS 2 Output Payload Inspector (Expanded by default on desktop >= 1280px) */}
-          <section className="es-card overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setJsonOpen((prev) => !prev)}
-              aria-expanded={jsonOpen}
-              className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[#F8FAFD]"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                {jsonOpen ? (
-                  <ChevronDown className="h-4 w-4 text-[#5A6A85]" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-[#5A6A85]" />
-                )}
-                <span className="text-[13.5px] font-bold text-[#14223B]">ROS 2 Event JSON</span>
-                <code className="rounded-md border border-[#E5EAF2] bg-[#F4F7FC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#5A6A85]">
-                  1.0-ros2-compat
-                </code>
-                <span
-                  className="rounded-full border border-[#DCE6F5] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#2563EB]"
-                  title="Exact serialized UTF-8 byte length of emitted ROS 2 payload"
-                >
-                  {latestEvent ? `payload_bytes: ${latestEvent.payload_bytes} B` : 'payload_bytes: —'}
-                </span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold ${
-                    latestEvent?.escalation_gate === 'ESCALATE_SERVER'
-                      ? 'border-[#FED7AA] bg-[#FFF3EB] text-[#C2410C]'
-                      : 'border-[#DCE3EF] bg-[#F1F5F9] text-[#475569]'
-                  }`}
-                  title="Uncertainty-gated transmission policy: LOCAL_ONLY heartbeat JSON vs ESCALATE_SERVER keyframe + semantic event"
-                >
-                  {latestEvent?.escalation_gate ?? 'LOCAL_ONLY'}
-                </span>
-                <span
-                  className="rounded-full border border-[#DCE3EF] bg-[#F8FAFD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4E5D78]"
-                  title="In-RAM Gaussian blur over detected person boxes + non-invertible scalar audio statistics"
-                >
-                  Privacy: In-RAM Redacted
-                </span>
-              </div>
-              <span className="rounded-lg border border-[#E5EAF2] bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">
-                {jsonOpen ? 'Hide' : 'Show'}
-              </span>
-            </button>
-
-            {jsonOpen && (
-              <div className="border-t border-[#EEF2F7] p-4">
-                {latestEvent && (
-                  <div className="mb-3 grid grid-cols-2 gap-2 rounded-[12px] border border-[#E6EAF2] bg-[#F8FAFD] px-3.5 py-2.5 font-mono-num text-[11.5px] sm:grid-cols-4">
-                    <div>
-                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                        stream_id
-                      </span>
-                      <span className="font-bold text-[#14223B]">{latestEvent.stream_id}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                        fusion_state
-                      </span>
-                      <span
-                        className={`font-bold ${
-                          latestEvent.fusion_state === 'ALERT' ? 'text-[#F26522]' : 'text-[#16A34A]'
-                        }`}
-                      >
-                        {latestEvent.fusion_state}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                        recommended_action_code
-                      </span>
-                      <span
-                        className={`font-bold ${
-                          latestEvent.recommended_action_code === 'CONTINUE'
-                            ? 'text-[#16A34A]'
-                            : 'text-[#F26522]'
-                        }`}
-                      >
-                        {latestEvent.recommended_action_code}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
-                          payload_bytes
-                        </span>
-                        <span className="font-bold text-[#2563EB]">
-                          {latestEvent.payload_bytes} B UTF-8
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!latestEventJson}
-                        onClick={() => void handleCopyJson()}
-                        className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-white px-2.5 py-1 font-sans text-[11.5px] font-semibold text-[#14223B] hover:bg-[#EEF2F7] disabled:opacity-40"
-                      >
-                        {copied ? (
-                          <Check className="h-3.5 w-3.5 text-[#16A34A]" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
-                        )}
-                        <span>{copied ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {!latestEvent && (
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <span className="font-mono-num text-[11.5px] text-[#64748B]">
-                      Waiting for live ROS 2 semantic event stream…
-                    </span>
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFD] px-2.5 py-1 text-[11.5px] font-semibold text-[#14223B] opacity-40"
-                    >
-                      <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
-                      <span>Copy</span>
-                    </button>
-                  </div>
-                )}
-
-                <pre className="max-h-[260px] overflow-auto rounded-[12px] border border-[#E6EAF2] bg-[#FAFBFD] p-4 font-mono-num text-[12px] leading-relaxed text-[#14223B]">
-                  {latestEventJson ?? '// Start monitor to inspect live 1.0-ros2-compat JSON payload'}
-                </pre>
-              </div>
-            )}
-          </section>
         </div>
 
         {/* Right Column: System Status + Performance Overview + Audio + Event Log */}

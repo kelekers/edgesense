@@ -84,14 +84,15 @@ export function HeroHeader({
     : 'Not loaded';
 
   return (
-    <header className="relative overflow-hidden bg-[#F4F6FB]">
+    <header className="relative z-20 bg-[#F4F6FB]">
       {/* Architectural Diagonal Accent Banner (Right Top) */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 760 124"
-        preserveAspectRatio="xMaxYMid slice"
-        className="pointer-events-none absolute inset-y-0 right-0 h-full w-[76%] max-w-[820px] select-none"
-      >
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 760 124"
+          preserveAspectRatio="xMaxYMid slice"
+          className="absolute inset-y-0 right-0 h-full w-[76%] max-w-[820px] select-none"
+        >
         <defs>
           <linearGradient id="esBannerFade" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#F4F6FB" stopOpacity="1" />
@@ -117,7 +118,8 @@ export function HeroHeader({
         />
         {/* Soft left fade so title always stays crisp */}
         <rect x="0" y="0" width="240" height="124" fill="url(#esBannerFade)" />
-      </svg>
+        </svg>
+      </div>
 
       <div className="relative mx-auto flex max-w-[1400px] items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-7">
         {/* Left Brand Title Block */}
