@@ -119,6 +119,26 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
     [runs],
   );
 
+  const bandwidthYAxis = useMemo(() => {
+    const allVals = bandwidthChartData
+      .flatMap((d) => [d.rawRgbKBps, d.h264EstKBps, d.filteredEdgeKBps])
+      .filter((v) => v > 0);
+    const minVal = allVals.length > 0 ? Math.min(...allVals) : 10;
+    const maxVal = allVals.length > 0 ? Math.max(...allVals) : 150_000;
+    const yMin = minVal < 10 ? 1 : 10;
+    const yMax = maxVal > 500_000 ? 1_000_000 : maxVal > 300_000 ? 500_000 : 300_000;
+    const ticks = [
+      ...(yMin === 1 ? [1] : []),
+      10,
+      100,
+      1_000,
+      10_000,
+      100_000,
+      yMax,
+    ];
+    return { domain: [yMin, yMax] as [number, number], ticks };
+  }, [bandwidthChartData]);
+
   const reportMeta = data?.latest_report;
   const hwLabel = cleanHardwareLabel(
     reportMeta?.execution_provider,
@@ -339,14 +359,16 @@ export function BandwidthScalingTab({ refreshToken, deviceLabel }: BandwidthScal
                 />
                 <YAxis
                   scale="log"
-                  domain={[10, 'auto']}
-                  allowDataOverflow
+                  domain={bandwidthYAxis.domain}
+                  ticks={bandwidthYAxis.ticks}
+                  width={64}
                   axisLine={false}
                   tickLine={false}
                   tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono, monospace' }}
                   tickFormatter={(v) => {
                     const num = Number(v);
-                    if (num >= 1000) return `${(num / 1000).toFixed(0)} MB/s`;
+                    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(0)} GB/s`;
+                    if (num >= 1_000) return `${(num / 1_000).toFixed(0)} MB/s`;
                     return `${num} KB/s`;
                   }}
                 />

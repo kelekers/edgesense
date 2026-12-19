@@ -29,6 +29,7 @@ def test_health_endpoint_returns_real_provider() -> None:
 
 def test_jetson_estimate_delegates_to_roofline() -> None:
     with TestClient(app) as client:
+        # Default deployment_mode -> industrial_24_7 (recommends Orin NX 16GB for 4-cam workcell)
         resp = client.post(
             "/api/jetson/estimate",
             json={
@@ -45,11 +46,39 @@ def test_jetson_estimate_delegates_to_roofline() -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["epistemic_label"] == "ANALYTICAL_ROOFLINE_ESTIMATE"
+        assert data["request"]["deployment_mode"] == "industrial_24_7"
         assert len(data["estimates"]) == 4
-        assert data["recommended_profile_id"] == "orin_nano_8gb"
+        assert data["recommended_profile_id"] == "orin_nx_16gb"
         nano = data["estimates"][0]
         assert nano["has_nvenc"] is False
+        assert nano["nvdla_cores"] == 0
+        assert nano["industrial_system_eur"] == 669.0
+        assert nano["deployment_badge"] == "No HW NVENC / No DLA · Prototype Only"
         assert any("NVENC" in note for note in nano["hardware_notes"])
+        nx = data["estimates"][1]
+        assert nx["nvdla_cores"] == 2
+        assert nx["industrial_system_eur"] == 1699.0
+        assert nx["deployment_badge"] == "2x NVDLA · HW NVENC · Fanless 24/7"
+
+        # Explicit theoretical_roofline preserves datasheet upper-bound behavior
+        theo_resp = client.post(
+            "/api/jetson/estimate",
+            json={
+                "resolution": "1080p",
+                "target_fps": 15.0,
+                "num_cameras": 4,
+                "num_mics": 4,
+                "model_gflops": 8.7,
+                "precision": "INT8",
+                "effective_utilization": 0.35,
+                "audio_mode": "dsp",
+                "deployment_mode": "theoretical_roofline",
+            },
+        )
+        assert theo_resp.status_code == 200
+        theo_data = theo_resp.json()
+        assert theo_data["request"]["deployment_mode"] == "theoretical_roofline"
+        assert theo_data["recommended_profile_id"] == "orin_nano_8gb"
 
 
 def test_bench_results_loads_real_saved_runs() -> None:

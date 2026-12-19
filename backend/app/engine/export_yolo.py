@@ -188,6 +188,7 @@ class YoloOnnxDetector:
         self.iou_threshold = iou_threshold
         self._infer_lock = threading.Lock()
         self.cuda_graph_enabled = False
+        self.warmup_iterations_completed = 0
         self._io_binding: ort.IOBinding | None = None
         self._gpu_input: ort.OrtValue | None = None
         self._gpu_output: ort.OrtValue | None = None
@@ -300,6 +301,7 @@ class YoloOnnxDetector:
             warmup_iters = 5 if self.active_provider == "CUDAExecutionProvider" else 2
             for _ in range(warmup_iters):
                 self._run_session()
+            self.warmup_iterations_completed += warmup_iters
         except Exception:
             if self.cuda_graph_enabled:
                 self.session = self._create_session(
@@ -309,6 +311,7 @@ class YoloOnnxDetector:
                 self._setup_io_binding()
                 try:
                     self._run_session()
+                    self.warmup_iterations_completed += 1
                     return
                 except Exception:
                     pass
@@ -319,8 +322,20 @@ class YoloOnnxDetector:
                 self.active_provider = self.session.get_providers()[0]
                 self._setup_io_binding()
                 self._run_session()
+                self.warmup_iterations_completed += 1
             else:
                 raise
+
+    def warmup(self, iterations: int = 25) -> int:
+        """Execute unmeasured warmup iterations on the active ORT session to stabilize clocks."""
+        if iterations <= 0:
+            return 0
+        with self._infer_lock:
+            self._input_buf.fill(0)
+            for _ in range(iterations):
+                self._run_session()
+            self.warmup_iterations_completed += iterations
+        return iterations
 
     def _preprocess(self, frame_bgr: np.ndarray) -> tuple[float, float]:
         orig_h, orig_w = frame_bgr.shape[:2]

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 ResolutionPreset = Literal["480p", "640x640", "720p", "1080p", "4K"]
 InferencePrecision = Literal["INT8", "FP16"]
 AudioProcessingMode = Literal["dsp", "tiny_ae"]
+DeploymentMode = Literal["industrial_24_7", "theoretical_roofline"]
 BottleneckType = Literal["DECODE_BOUND", "COMPUTE_BOUND", "MEMORY_BOUND"]
 EpistemicLabel = Literal["ANALYTICAL_ROOFLINE_ESTIMATE"]
 
@@ -71,6 +72,14 @@ class JetsonSizingRequest(BaseModel):
         default="dsp",
         description="Audio anomaly detection mode: lightweight CPU 'dsp' or neural 'tiny_ae'.",
     )
+    deployment_mode: DeploymentMode = Field(
+        default="industrial_24_7",
+        description=(
+            "Sizing regime: 'industrial_24_7' applies 80% safe RAM ceiling, 3.2 GB stack + "
+            "0.45 GB/stream overhead, fanless thermal/pipeline derating, and no-NVENC/no-DLA "
+            "penalties; 'theoretical_roofline' preserves pure datasheet upper-bound behavior."
+        ),
+    )
 
 
 class JetsonHardwareProfile(BaseModel):
@@ -98,6 +107,7 @@ class JetsonHardwareProfile(BaseModel):
     nvdec_1080p30_streams: int = Field(..., ge=1)
     has_nvenc: bool = Field(...)
     nvenc_1080p30_streams: int = Field(..., ge=0)
+    nvdla_cores: int = Field(..., ge=0)
     ram_gb: float = Field(..., gt=0.0)
     os_reserved_ram_gb: float = Field(
         ...,
@@ -106,6 +116,15 @@ class JetsonHardwareProfile(BaseModel):
     )
     tdp_w: float = Field(..., gt=0.0)
     module_price_usd: float = Field(..., gt=0.0)
+    industrial_system_eur: float = Field(
+        ...,
+        gt=0.0,
+        description="Realistic German industrial fanless/devkit reference system price in EUR.",
+    )
+    industrial_system_label: str = Field(
+        default="Industrial System",
+        description="Reference industrial enclosure/devkit system description for EUR pricing.",
+    )
     hardware_notes: list[str] = Field(default_factory=list)
 
 
@@ -136,12 +155,16 @@ class JetsonProfileEstimate(BaseModel):
     """Deterministic analytical capacity estimate for a single Jetson Orin profile."""
 
     epistemic_label: EpistemicLabel = "ANALYTICAL_ROOFLINE_ESTIMATE"
+    deployment_mode: DeploymentMode = "industrial_24_7"
     profile_id: str
     display_name: str
     has_nvenc: bool
+    nvdla_cores: int = Field(..., ge=0)
     ram_gb: float
     tdp_w: float
     module_price_usd: float
+    industrial_system_eur: float
+    industrial_system_label: str = ""
     memory_bandwidth_gbps: float
 
     requested_cameras: int
@@ -157,7 +180,15 @@ class JetsonProfileEstimate(BaseModel):
     )
     cost_per_stream_usd: float | None = Field(
         default=None,
-        description="Approximate module USD price divided by max_supported_pairs (None if 0 pairs supported).",
+        description="Approximate module USD MSRP divided by max_supported_pairs (None if 0 pairs supported).",
+    )
+    cost_per_stream_eur: float | None = Field(
+        default=None,
+        description="Industrial system EUR price divided by max_supported_pairs (None if 0 pairs supported).",
+    )
+    deployment_badge: str = Field(
+        default="",
+        description="Concise hardware readiness badge for the active deployment mode.",
     )
     ceilings: CeilingBreakdown
     hardware_notes: list[str] = Field(default_factory=list)

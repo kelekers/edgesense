@@ -174,16 +174,16 @@ def _classify_incident(
     if has_vision:
         return (
             "visual_obstacle",
-            f"Obstacle detected in {zone_name} → Robot paused, 1 snapshot sent",
+            f"Obstacle detected in {zone_name} → ADVISORY: HOLD_TRAJECTORY (Read-Only), 1 snapshot sent",
         )
     if has_audio:
         return (
             "motor_vibration",
-            f"Abnormal motor vibration in {zone_name} → Robot paused, 1 snapshot sent",
+            f"Abnormal motor vibration in {zone_name} → ADVISORY: REDUCE_SPEED, 1 snapshot sent",
         )
     return (
         "safety_hold",
-        f"Safety hold active in {zone_name} → Monitoring at 15 FPS",
+        f"Advisory hold active in {zone_name} → Monitoring at 15 FPS (Read-Only)",
     )
 
 
@@ -581,11 +581,10 @@ class LiveBenchManager:
         provider = detector.active_provider
         device_name = _resolve_device_name(provider, self._available_providers)
 
-        # Warm up CUDA context/graph on this worker thread before timing starts
+        # Warm up CUDA context/graph & clocks on this worker thread before timing starts
         if not self._stop_event.is_set():
-            warmup_frame = np.zeros((640, 640, 3), dtype=np.uint8)
-            detector.infer(warmup_frame)
-            detector.infer(warmup_frame)
+            warmup_iters = 25 if provider == "CUDAExecutionProvider" else 2
+            detector.warmup(iterations=warmup_iters)
 
         start_ns = time.perf_counter_ns()
         with self._lock:

@@ -33,15 +33,22 @@ from backend.app.schemas.telemetry import (
 )
 
 
+DEFAULT_BENCHMARK_DURATION_SEC: float = 32.0
+DEFAULT_WARMUP_ITERATIONS: int = 25
+
+
 def run_single_config(
     num_streams: int,
-    duration_sec: float,
-    detector: YoloOnnxDetector,
-    precision: Literal["fp32", "fp16"],
+    duration_sec: float = DEFAULT_BENCHMARK_DURATION_SEC,
+    detector: YoloOnnxDetector | None = None,
+    precision: Literal["fp32", "fp16"] = "fp16",
     audio_mode: AudioMode = "dsp",
     seed: int = 42,
+    warmup_iterations: int = DEFAULT_WARMUP_ITERATIONS,
 ) -> BenchmarkRunSummary:
-    """Execute one real wall-clock multi-stream benchmark run."""
+    """Execute one real wall-clock multi-stream benchmark run after unmeasured warmup."""
+    if detector is None:
+        raise ValueError("detector instance is required")
     testbed = SyntheticMultiStreamTestbed(num_streams=num_streams, seed=seed)
     audio_detectors = [create_audio_detector(audio_mode) for _ in range(num_streams)]
     fusion_engines = [
@@ -66,6 +73,10 @@ def run_single_config(
     audio_chunks_processed = 0
     events_emitted = 0
     alert_events = 0
+
+    # Execute unmeasured warmup iterations so GPU clocks & CUDA Graphs stabilize before timing
+    if warmup_iterations > 0:
+        detector.warmup(iterations=warmup_iterations)
 
     start_ns = time.perf_counter_ns()
     deadline_ns = start_ns + int(duration_sec * 1e9)
@@ -304,8 +315,14 @@ def main() -> None:
     parser.add_argument(
         "--duration",
         type=float,
-        default=5.0,
-        help="Duration in wall-clock seconds per stream configuration.",
+        default=DEFAULT_BENCHMARK_DURATION_SEC,
+        help="Duration in wall-clock seconds per stream configuration (default 32.0s full cycle).",
+    )
+    parser.add_argument(
+        "--warmup-iters",
+        type=int,
+        default=DEFAULT_WARMUP_ITERATIONS,
+        help="Unmeasured inference warmup iterations before each timed benchmark window.",
     )
     parser.add_argument(
         "--precision",
@@ -345,6 +362,7 @@ def main() -> None:
             detector=detector,
             precision=effective_precision,
             audio_mode=args.audio_mode,
+            warmup_iterations=args.warmup_iters,
         )
         for n in args.streams
     ]

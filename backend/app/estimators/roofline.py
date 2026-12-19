@@ -28,6 +28,19 @@ REFERENCE_1080P30_PIXELS_PER_SEC: float = float(1920 * 1080 * 30)
 BYTES_PER_GIB: float = float(1024**3)
 FEASIBILITY_EPSILON: float = 1e-9
 
+# Deterministic Industrial 24/7 Safe operating constraints (fanless IP65, ROS 2 + DeepStream)
+INDUSTRIAL_SAFE_RAM_FRACTION: float = 0.80
+INDUSTRIAL_STACK_BASE_RAM_GB: float = 3.2
+# At 1080p @ 15 FPS, 15 RGBA ring frames (~0.116 GB) + 0.334 GB tracking/scene-graph = 0.45 GB/stream.
+INDUSTRIAL_STREAM_CONTEXT_RAM_GB: float = 0.334
+INDUSTRIAL_FANLESS_THERMAL_FACTOR: float = 0.75
+INDUSTRIAL_PIPELINE_DECODE_FACTOR: float = 0.45
+INDUSTRIAL_PIPELINE_COMPUTE_FACTOR: float = 0.65
+INDUSTRIAL_NO_NVENC_DECODE_PENALTY: float = 0.65
+INDUSTRIAL_NO_NVDLA_DECODE_PENALTY: float = 0.80
+INDUSTRIAL_NO_NVENC_COMPUTE_PENALTY: float = 0.75
+INDUSTRIAL_NO_NVDLA_COMPUTE_PENALTY: float = 0.75
+
 # Typical TensorRT fused CNN operational intensity (OPs / byte) for Roofline BW cap.
 OPERATIONAL_INTENSITY_OPS_PER_BYTE: dict[InferencePrecision, float] = {
     "INT8": 250.0,
@@ -90,10 +103,21 @@ def estimate_jetson_profile(
 ) -> JetsonProfileEstimate:
     """Solve deterministic decode, compute, and memory ceilings for one Jetson profile."""
     width, height = RESOLUTION_DIMENSIONS[request.resolution]
+    is_industrial = request.deployment_mode == "industrial_24_7"
+    missing_nvenc = (not profile.has_nvenc) or profile.nvenc_1080p30_streams == 0
+    missing_nvdla = profile.nvdla_cores == 0
 
-    # 1. Decode Ceiling (NVDEC hardware block)
+    # 1. Decode Ceiling (NVDEC hardware block, derated for fanless 24/7 multi-stage pipelines)
     per_camera_1080p30_eq = (width * height * request.target_fps) / REFERENCE_1080P30_PIXELS_PER_SEC
-    decode_capacity_eq = float(profile.nvdec_1080p30_streams)
+    decode_derating = 1.0
+    if is_industrial:
+        decode_derating = INDUSTRIAL_FANLESS_THERMAL_FACTOR * INDUSTRIAL_PIPELINE_DECODE_FACTOR
+        if missing_nvenc:
+            decode_derating *= INDUSTRIAL_NO_NVENC_DECODE_PENALTY
+        if missing_nvdla:
+            decode_derating *= INDUSTRIAL_NO_NVDLA_DECODE_PENALTY
+
+    decode_capacity_eq = float(profile.nvdec_1080p30_streams) * decode_derating
     decode_max_pairs_f = decode_capacity_eq / per_camera_1080p30_eq
     decode_max_pairs = int(math.floor(decode_max_pairs_f + FEASIBILITY_EPSILON))
     decode_demand_eq = request.num_cameras * per_camera_1080p30_eq
@@ -105,9 +129,19 @@ def estimate_jetson_profile(
         if request.precision == "INT8"
         else profile.peak_dense_fp16_tflops * 1000.0
     )
-    compute_roof_gops = peak_dense_gops * request.effective_utilization
+    compute_derating = 1.0
+    if is_industrial:
+        compute_derating = INDUSTRIAL_FANLESS_THERMAL_FACTOR * INDUSTRIAL_PIPELINE_COMPUTE_FACTOR
+        if missing_nvenc:
+            compute_derating *= INDUSTRIAL_NO_NVENC_COMPUTE_PENALTY
+        if missing_nvdla:
+            compute_derating *= INDUSTRIAL_NO_NVDLA_COMPUTE_PENALTY
+
+    compute_roof_gops = peak_dense_gops * request.effective_utilization * compute_derating
     bandwidth_roof_gops = (
-        profile.memory_bandwidth_gbps * OPERATIONAL_INTENSITY_OPS_PER_BYTE[request.precision]
+        profile.memory_bandwidth_gbps
+        * OPERATIONAL_INTENSITY_OPS_PER_BYTE[request.precision]
+        * (INDUSTRIAL_FANLESS_THERMAL_FACTOR if is_industrial else 1.0)
     )
     compute_bandwidth_capped = bandwidth_roof_gops < compute_roof_gops
     effective_gops = min(compute_roof_gops, bandwidth_roof_gops)
@@ -121,8 +155,7 @@ def estimate_jetson_profile(
     required_gops = request.num_cameras * per_camera_gops + request.num_mics * per_mic_gops
     compute_util_pct = (required_gops / effective_gops) * 100.0
 
-    # 3. Memory Ceiling (Unified LPDDR5 RAM: OS + TRT engine + per-stream buffers)
-    available_ram_gb = profile.ram_gb - profile.os_reserved_ram_gb
+    # 3. Memory Ceiling (Unified LPDDR5 RAM: OS/stack + TRT engine + per-stream buffers)
     vision_engine_ram_gb = (0.35 + 0.015 * request.model_gflops) * PRECISION_MEMORY_MULTIPLIER[
         request.precision
     ]
@@ -130,7 +163,14 @@ def estimate_jetson_profile(
 
     frame_surface_gb = (width * height * 4.0) / BYTES_PER_GIB
     ring_buffer_frames = 12.0 + 0.2 * request.target_fps
-    ram_per_camera_gb = 0.08 + ring_buffer_frames * frame_surface_gb
+    if is_industrial:
+        safe_ram_ceiling_gb = INDUSTRIAL_SAFE_RAM_FRACTION * profile.ram_gb
+        available_ram_gb = max(0.01, safe_ram_ceiling_gb - INDUSTRIAL_STACK_BASE_RAM_GB)
+        ram_per_camera_gb = INDUSTRIAL_STREAM_CONTEXT_RAM_GB + ring_buffer_frames * frame_surface_gb
+    else:
+        available_ram_gb = profile.ram_gb - profile.os_reserved_ram_gb
+        ram_per_camera_gb = 0.08 + ring_buffer_frames * frame_surface_gb
+
     ram_per_mic_gb = AUDIO_RAM_PER_MIC_GB[request.audio_mode]
     ram_per_pair_gb = ram_per_camera_gb + ram_per_mic_gb
 
@@ -170,8 +210,33 @@ def estimate_jetson_profile(
         if max_supported_pairs > 0
         else None
     )
+    cost_per_stream_eur = (
+        round(profile.industrial_system_eur / max_supported_pairs, 2)
+        if max_supported_pairs > 0
+        else None
+    )
+
+    if is_industrial:
+        if missing_nvenc or missing_nvdla:
+            deployment_badge = "No HW NVENC / No DLA · Prototype Only"
+        else:
+            deployment_badge = f"{profile.nvdla_cores}x NVDLA · HW NVENC · Fanless 24/7"
+    else:
+        if missing_nvenc:
+            deployment_badge = "No HW NVENC · CPU encode fallback"
+        else:
+            deployment_badge = f"{profile.nvdla_cores}x NVDLA · HW NVENC · Module MSRP"
 
     notes = list(profile.hardware_notes)
+    if is_industrial:
+        notes.append(
+            f"Industrial 24/7 Safe mode: 80% RAM ceiling ({INDUSTRIAL_SAFE_RAM_FRACTION * profile.ram_gb:.1f} GB), "
+            f"3.2 GB OS+ROS2+DeepStream stack, ~0.45 GB/stream context, and fanless IP65 thermal/pipeline derating."
+        )
+        if missing_nvenc or missing_nvdla:
+            notes.append(
+                "No HW NVENC / No DLA penalty applied (CPU x264 fallback and GPU-only contention); Prototype Only."
+            )
     if compute_bandwidth_capped:
         notes.append(
             f"Compute ceiling is Roofline memory-bandwidth limited at {bandwidth_roof_gops:.0f} GOPS "
@@ -207,12 +272,16 @@ def estimate_jetson_profile(
     )
 
     return JetsonProfileEstimate(
+        deployment_mode=request.deployment_mode,
         profile_id=profile.profile_id,
         display_name=profile.display_name,
         has_nvenc=profile.has_nvenc,
+        nvdla_cores=profile.nvdla_cores,
         ram_gb=profile.ram_gb,
         tdp_w=profile.tdp_w,
         module_price_usd=profile.module_price_usd,
+        industrial_system_eur=profile.industrial_system_eur,
+        industrial_system_label=profile.industrial_system_label,
         memory_bandwidth_gbps=profile.memory_bandwidth_gbps,
         requested_cameras=request.num_cameras,
         requested_mics=request.num_mics,
@@ -222,6 +291,8 @@ def estimate_jetson_profile(
         estimated_utilization_pct=round(estimated_util_pct, 2),
         watt_per_stream=watt_per_stream,
         cost_per_stream_usd=cost_per_stream_usd,
+        cost_per_stream_eur=cost_per_stream_eur,
+        deployment_badge=deployment_badge,
         ceilings=ceilings,
         hardware_notes=notes,
     )
@@ -243,11 +314,18 @@ def estimate_jetson_matrix(
         estimate_jetson_profile(profile, request) for profile in list_jetson_profiles()
     ]
     feasible_estimates = [est for est in estimates if est.feasible]
-    recommended = (
-        min(feasible_estimates, key=lambda est: est.module_price_usd).profile_id
-        if feasible_estimates
-        else None
-    )
+    if not feasible_estimates:
+        recommended = None
+    elif request.deployment_mode == "industrial_24_7":
+        # Prefer production-qualified 24/7 profiles (HW NVENC + NVDLA) over Prototype Only devkits.
+        prod_feasible = [
+            est for est in feasible_estimates if est.has_nvenc and est.nvdla_cores > 0
+        ]
+        pool = prod_feasible if prod_feasible else feasible_estimates
+        recommended = min(pool, key=lambda est: est.industrial_system_eur).profile_id
+    else:
+        recommended = min(feasible_estimates, key=lambda est: est.module_price_usd).profile_id
+
     return JetsonSizingMatrixResponse(
         request=request,
         estimates=estimates,

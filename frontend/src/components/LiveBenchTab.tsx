@@ -27,6 +27,7 @@ import {
 import type { PipelineRuntimeSettings } from './SettingsTab';
 import { SystemStatusPanel } from './SystemStatusPanel';
 import type {
+  ActionCode,
   FaultType,
   FusionState,
   IncidentRecord,
@@ -67,7 +68,7 @@ function formatZoneName(streamId: string, explicitZone?: string): string {
 function formatIncidentLogMessage(inc: IncidentRecord): string {
   if (inc.cause === 'visual_obstacle') return `Foreign object · ${inc.zone_name}`;
   if (inc.cause === 'motor_vibration') return `Motor vibration · ${inc.zone_name}`;
-  return `Safety hold · ${inc.zone_name}`;
+  return `Advisory hold · ${inc.zone_name}`;
 }
 
 function formatElapsedShort(elapsedSec: number): string {
@@ -112,7 +113,7 @@ function describeActiveCause(streams: StreamLiveState[], fallbackTriggers: strin
       first.triggers.includes('audio_autoencoder_anomaly');
     if (hasVision) return `Foreign object · ${zone}${suffix}`;
     if (hasAudio) return `Motor vibration · ${zone}${suffix}`;
-    return `Safety hold · ${zone}${suffix}`;
+    return `Advisory hold · ${zone}${suffix}`;
   }
 
   const allTriggers = new Set<string>(fallbackTriggers);
@@ -122,7 +123,7 @@ function describeActiveCause(streams: StreamLiveState[], fallbackTriggers: strin
   if (allTriggers.has('audio_spectral_spike') || allTriggers.has('audio_autoencoder_anomaly')) {
     return `Motor vibration${suffix}`;
   }
-  return `Safety hold${suffix}`;
+  return `Advisory hold${suffix}`;
 }
 
 export function LiveBenchTab({
@@ -143,7 +144,9 @@ export function LiveBenchTab({
   const [latencyHistory, setLatencyHistory] = useState<LatencyHistoryPoint[]>([]);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [jsonOpen, setJsonOpen] = useState<boolean>(false);
+  const [jsonOpen, setJsonOpen] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth >= 1280,
+  );
   const [copied, setCopied] = useState<boolean>(false);
 
   const switchingRef = useRef<boolean>(false);
@@ -284,7 +287,7 @@ export function LiveBenchTab({
                         ? `Foreign object · ${zoneName}`
                         : causeKey === 'audio'
                           ? `Motor vibration · ${zoneName}`
-                          : `Safety hold · ${zoneName}`;
+                          : `Advisory hold · ${zoneName}`;
                     additions.push({
                       id: `${msg.timestamp_ns}-${s.stream_id}-${causeKey}`,
                       streamId: s.stream_id,
@@ -562,6 +565,18 @@ export function LiveBenchTab({
     [telemetry?.streams, telemetry?.latest_event?.triggers],
   );
 
+  const activeAdvisoryAction: ActionCode = useMemo(() => {
+    if (!isAlert) return 'CONTINUE';
+    const alertStreams = (telemetry?.streams ?? []).filter((s) => s.fusion_state === 'ALERT');
+    if (alertStreams.some((s) => s.recommended_action_code === 'HOLD_TRAJECTORY')) {
+      return 'HOLD_TRAJECTORY';
+    }
+    if (alertStreams.some((s) => s.recommended_action_code === 'REDUCE_SPEED')) {
+      return 'REDUCE_SPEED';
+    }
+    return telemetry?.latest_event?.recommended_action_code ?? 'HOLD_TRAJECTORY';
+  }, [isAlert, telemetry?.streams, telemetry?.latest_event?.recommended_action_code]);
+
   const statusSparkline = useMemo(
     () => latencyHistory.slice(-18).map((pt) => pt.inferMs),
     [latencyHistory],
@@ -686,6 +701,7 @@ export function LiveBenchTab({
           <LiveFeedCard
             isRunning={isRunning}
             isAlert={isAlert}
+            activeAdvisoryAction={activeAdvisoryAction}
             elapsedSec={telemetry?.elapsed_sec ?? 0}
             displayedStreamCount={displayedStreamCount}
             activeStreamIds={activeStreamIds}
@@ -787,52 +803,116 @@ export function LiveBenchTab({
         </div>
       </div>
 
-      {/* Collapsible ROS 2 Output Payload Inspector (Collapsed by default) */}
+      {/* Collapsible ROS 2 Output Payload Inspector (Expanded by default on desktop >= 1280px) */}
       <section className="es-card overflow-hidden">
         <button
           type="button"
           onClick={() => setJsonOpen((prev) => !prev)}
           aria-expanded={jsonOpen}
-          className="flex w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-[#F8FAFD]"
+          className="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left transition-colors hover:bg-[#F8FAFD]"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {jsonOpen ? (
               <ChevronDown className="h-4 w-4 text-[#5A6A85]" />
             ) : (
               <ChevronRight className="h-4 w-4 text-[#5A6A85]" />
             )}
             <span className="text-[13.5px] font-bold text-[#14223B]">ROS 2 Event JSON</span>
-            <code className="rounded-md bg-[#F4F7FC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#5A6A85]">
+            <code className="rounded-md border border-[#E5EAF2] bg-[#F4F7FC] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#5A6A85]">
               1.0-ros2-compat
             </code>
+            <span
+              className="rounded-full border border-[#DCE6F5] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#2563EB]"
+              title="Exact serialized UTF-8 byte length of emitted ROS 2 payload"
+            >
+              {latestEvent ? `payload_bytes: ${latestEvent.payload_bytes} B` : 'payload_bytes: —'}
+            </span>
           </div>
-          <span className="rounded-lg bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">
+          <span className="rounded-lg border border-[#E5EAF2] bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">
             {jsonOpen ? 'Hide' : 'Show'}
           </span>
         </button>
 
         {jsonOpen && (
           <div className="border-t border-[#EEF2F7] p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono-num text-[12px] text-[#64748B]">
-                {telemetry?.latest_event ? `${telemetry.latest_event.payload_bytes} B UTF-8` : '—'}
-              </span>
-              <button
-                type="button"
-                disabled={!latestEventJson}
-                onClick={() => void handleCopyJson()}
-                className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFD] px-3 py-1 text-[12px] font-semibold text-[#14223B] hover:bg-[#EEF2F7] disabled:opacity-40"
-              >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-[#16A34A]" />
-                ) : (
+            {latestEvent && (
+              <div className="mb-3 grid grid-cols-2 gap-2 rounded-[12px] border border-[#E6EAF2] bg-[#F8FAFD] px-3.5 py-2.5 font-mono-num text-[11.5px] sm:grid-cols-4">
+                <div>
+                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                    stream_id
+                  </span>
+                  <span className="font-bold text-[#14223B]">{latestEvent.stream_id}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                    fusion_state
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      latestEvent.fusion_state === 'ALERT' ? 'text-[#F26522]' : 'text-[#16A34A]'
+                    }`}
+                  >
+                    {latestEvent.fusion_state}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                    recommended_action_code
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      latestEvent.recommended_action_code === 'CONTINUE'
+                        ? 'text-[#16A34A]'
+                        : 'text-[#F26522]'
+                    }`}
+                  >
+                    {latestEvent.recommended_action_code}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="block text-[10px] font-sans font-semibold uppercase tracking-wide text-[#7C8BA1]">
+                      payload_bytes
+                    </span>
+                    <span className="font-bold text-[#2563EB]">
+                      {latestEvent.payload_bytes} B UTF-8
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!latestEventJson}
+                    onClick={() => void handleCopyJson()}
+                    className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-white px-2.5 py-1 font-sans text-[11.5px] font-semibold text-[#14223B] hover:bg-[#EEF2F7] disabled:opacity-40"
+                  >
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 text-[#16A34A]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
+                    )}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!latestEvent && (
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="font-mono-num text-[11.5px] text-[#64748B]">
+                  Waiting for live ROS 2 semantic event stream…
+                </span>
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFD] px-2.5 py-1 text-[11.5px] font-semibold text-[#14223B] opacity-40"
+                >
                   <Copy className="h-3.5 w-3.5 text-[#5A6A85]" />
-                )}
-                <span>{copied ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-            <pre className="max-h-[260px] overflow-auto rounded-[12px] border border-[#E6EAF2] bg-[#F8FAFD] p-4 font-mono-num text-[12px] leading-relaxed text-[#14223B]">
-              {latestEventJson ?? '// Start monitor to inspect live payload'}
+                  <span>Copy</span>
+                </button>
+              </div>
+            )}
+
+            <pre className="max-h-[260px] overflow-auto rounded-[12px] border border-[#E6EAF2] bg-[#FAFBFD] p-4 font-mono-num text-[12px] leading-relaxed text-[#14223B]">
+              {latestEventJson ?? '// Start monitor to inspect live 1.0-ros2-compat JSON payload'}
             </pre>
           </div>
         )}

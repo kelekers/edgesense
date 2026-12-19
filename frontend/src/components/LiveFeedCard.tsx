@@ -8,11 +8,12 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import type { FaultType, PreviewFrameMessage, StreamLiveState } from '../types/api';
+import type { ActionCode, FaultType, PreviewFrameMessage, StreamLiveState } from '../types/api';
 
 interface LiveFeedCardProps {
   isRunning: boolean;
   isAlert: boolean;
+  activeAdvisoryAction: ActionCode;
   elapsedSec: number;
   displayedStreamCount: number;
   activeStreamIds: string[];
@@ -43,6 +44,7 @@ function formatElapsedClock(elapsedSec: number): string {
 export function LiveFeedCard({
   isRunning,
   isAlert,
+  activeAdvisoryAction,
   elapsedSec,
   displayedStreamCount,
   activeStreamIds,
@@ -189,8 +191,8 @@ export function LiveFeedCard({
     <>
       <section className="es-card flex flex-col overflow-hidden">
         {/* Card Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
                 isRunning ? 'bg-[#F26522]' : 'bg-[#94A3B8]'
@@ -199,6 +201,12 @@ export function LiveFeedCard({
             <h2 className="text-[14.5px] font-bold tracking-[-0.01em] text-[#14223B]">
               Live Feed
             </h2>
+            <span
+              className="rounded-full border border-[#E2E8F0] bg-[#F8FAFD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#5A6A85]"
+              title="Aligned with EU Machinery Regulation 2023/1230: read-only advisory output with no direct Safety PLC actuation"
+            >
+              Read-Only · Zero-Tap (No PLC Link)
+            </span>
             {isRunning && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14223B] px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-white">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
@@ -210,9 +218,13 @@ export function LiveFeedCard({
           <div className="flex items-center gap-2">
             {isRunning ? (
               isAlert ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-[#FFF3EB] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#EA580C]">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  <span>Safety Hold</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-[#FFF3EB] px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#EA580C]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {activeAdvisoryAction === 'REDUCE_SPEED'
+                      ? 'ADVISORY: REDUCE_SPEED'
+                      : 'ADVISORY: HOLD_TRAJECTORY (Read-Only)'}
+                  </span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#15803D]">

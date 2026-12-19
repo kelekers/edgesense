@@ -222,6 +222,7 @@ export type TelemetrySocketMessage =
 export type ResolutionPreset = '480p' | '640x640' | '720p' | '1080p' | '4K';
 export type InferencePrecision = 'INT8' | 'FP16';
 export type AudioProcessingMode = 'dsp' | 'tiny_ae';
+export type DeploymentMode = 'industrial_24_7' | 'theoretical_roofline';
 export type BottleneckType = 'DECODE_BOUND' | 'COMPUTE_BOUND' | 'MEMORY_BOUND';
 export type EpistemicLabel = 'ANALYTICAL_ROOFLINE_ESTIMATE';
 
@@ -234,6 +235,7 @@ export interface JetsonSizingRequest {
   precision: InferencePrecision;
   effective_utilization: number;
   audio_mode: AudioProcessingMode;
+  deployment_mode: DeploymentMode;
 }
 
 export interface CeilingBreakdown {
@@ -257,12 +259,16 @@ export interface CeilingBreakdown {
 
 export interface JetsonProfileEstimate {
   epistemic_label: EpistemicLabel;
+  deployment_mode: DeploymentMode;
   profile_id: string;
   display_name: string;
   has_nvenc: boolean;
+  nvdla_cores: number;
   ram_gb: number;
   tdp_w: number;
   module_price_usd: number;
+  industrial_system_eur: number;
+  industrial_system_label: string;
   memory_bandwidth_gbps: number;
   requested_cameras: number;
   requested_mics: number;
@@ -272,6 +278,8 @@ export interface JetsonProfileEstimate {
   estimated_utilization_pct: number;
   watt_per_stream: number | null;
   cost_per_stream_usd: number | null;
+  cost_per_stream_eur: number | null;
+  deployment_badge: string;
   ceilings: CeilingBreakdown;
   hardware_notes: string[];
 }

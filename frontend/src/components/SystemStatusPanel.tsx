@@ -32,7 +32,7 @@ function formatClockTime(timestampNs: number): string {
 function formatIncidentTitle(incident: IncidentRecord): string {
   if (incident.cause === 'visual_obstacle') return 'Foreign Object Detected';
   if (incident.cause === 'motor_vibration') return 'Abnormal Motor Vibration';
-  return 'Workcell Safety Hold';
+  return 'Advisory Hold (Read-Only)';
 }
 
 function buildStatusWave(values: number[], width: number, height: number): string {
@@ -204,7 +204,7 @@ export function SystemStatusPanel({
 
         {/* Bottom Dual Metrics Strip */}
         <div className="grid grid-cols-2 divide-x divide-[#EEF2F7] border-t border-[#EEF2F7]">
-          {/* Processing Speed */}
+          {/* Throughput */}
           <div className="px-4 py-3.5 2xl:px-5">
             <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#4E5D78]">
               <Zap className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={2.3} />
@@ -212,25 +212,30 @@ export function SystemStatusPanel({
             </div>
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span className="font-mono-num text-[23px] font-bold leading-none tracking-[-0.02em] text-[#14223B] 2xl:text-[26px]">
-                {hasMeasurements && gpuCapacityFps > 0 ? gpuCapacityFps.toFixed(1) : '—'}
+                {hasMeasurements ? liveSamplingFps.toFixed(1) : '—'}
               </span>
-              {hasMeasurements && gpuCapacityFps > 0 && (
-                <>
-                  <span className="text-[11.5px] font-semibold text-[#4E5D78]">FPS</span>
-                  <span
-                    className="font-mono-num text-[11px] font-semibold text-[#16A34A]"
-                    title="Live adaptive sampling FPS"
-                  >
-                    {liveSamplingFps.toFixed(1)} live
-                  </span>
-                </>
+              {hasMeasurements && (
+                <span className="text-[11.5px] font-semibold text-[#4E5D78]">FPS</span>
               )}
             </div>
-            <div className="mt-1.5 text-[11px] font-medium text-[#7C8BA1]">
-              {hasMeasurements ? (
+            <div
+              className="mt-1.5 text-[11px] leading-snug font-medium text-[#7C8BA1]"
+              title={
+                hasMeasurements && gpuCapacityFps > 0
+                  ? `Sequential single-frame capacity: ${gpuCapacityFps.toFixed(1)} FPS (${exactTotalMs.toFixed(1)} ms) on ${activeDevice}`
+                  : activeDevice
+              }
+            >
+              {hasMeasurements && gpuCapacityFps > 0 ? (
                 <>
-                  <span className="font-mono-num text-[#4E5D78]">{exactTotalMs.toFixed(1)} ms</span>{' '}
-                  · {activeDevice}
+                  Est. Capacity{' '}
+                  <span className="font-mono-num text-[#4E5D78]">
+                    {gpuCapacityFps.toFixed(1)} FPS
+                  </span>
+                  {' · '}
+                  <span className="font-mono-num text-[#4E5D78]">{exactTotalMs.toFixed(1)} ms</span>
+                  {' · '}
+                  {activeDevice}
                 </>
               ) : (
                 activeDevice

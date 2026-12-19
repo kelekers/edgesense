@@ -327,3 +327,36 @@ def test_real_onnx_pipeline_non_zero_timings() -> None:
     assert lat.total_ms == pytest.approx(
         lat.decode_ms + lat.preprocess_ms + lat.infer_ms + lat.fusion_ms
     )
+
+
+def test_detector_warmup_and_cli_benchmark_runner_defaults() -> None:
+    """Verify 25-iter warmup, 32s full-cycle CLI default, and short-duration override."""
+    from benchmarks.scripts.run_cli_bench import (
+        DEFAULT_BENCHMARK_DURATION_SEC,
+        DEFAULT_WARMUP_ITERATIONS,
+        run_single_config,
+    )
+
+    assert DEFAULT_BENCHMARK_DURATION_SEC == 32.0
+    assert DEFAULT_WARMUP_ITERATIONS == 25
+
+    export_res = export_yolov8n_onnx(export_fp16=False)
+    detector = YoloOnnxDetector(export_res.fp32_path)
+    before = detector.warmup_iterations_completed
+    executed = detector.warmup(iterations=4)
+    assert executed == 4
+    assert detector.warmup_iterations_completed == before + 4
+
+    summary = run_single_config(
+        num_streams=1,
+        duration_sec=0.5,
+        detector=detector,
+        precision="fp32",
+        audio_mode="dsp",
+        warmup_iterations=3,
+    )
+    assert detector.warmup_iterations_completed == before + 7
+    assert summary.measurement_source == "empirical_local"
+    assert summary.frames_processed >= 1
+    assert summary.mean_latency_ms.infer_ms > 0.0
+    assert summary.bandwidth.raw_video_bps > summary.bandwidth.filtered_edge_bps > 0.0

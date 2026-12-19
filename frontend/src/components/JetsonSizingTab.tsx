@@ -4,6 +4,7 @@ import { estimateJetsonMatrix } from '../api/client';
 import type {
   AudioProcessingMode,
   BottleneckType,
+  DeploymentMode,
   InferencePrecision,
   JetsonSizingMatrixResponse,
   JetsonSizingRequest,
@@ -21,6 +22,7 @@ const DEFAULT_REQUEST: JetsonSizingRequest = {
   precision: 'INT8',
   effective_utilization: 0.35,
   audio_mode: 'dsp',
+  deployment_mode: 'industrial_24_7',
 };
 
 function bottleneckLabel(bottleneck: BottleneckType): string {
@@ -73,10 +75,45 @@ export function JetsonSizingTab() {
     setReq((prev) => ({ ...prev, num_cameras: cams, num_mics: cams }));
   };
 
+  const isIndustrialMode = req.deployment_mode === 'industrial_24_7';
+
   return (
     <div className="space-y-5">
       {/* Interactive Workload Controls */}
       <section className="es-card p-5">
+        {/* Deployment Regime Toggle */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F7] pb-4">
+          <div className="inline-flex rounded-[11px] border border-[#E6EAF2] bg-[#F4F7FC] p-1">
+            {(
+              [
+                { id: 'industrial_24_7', label: 'Industrial 24/7' },
+                { id: 'theoretical_roofline', label: 'Theoretical Roofline' },
+              ] as { id: DeploymentMode; label: string }[]
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setReq((prev) => ({ ...prev, deployment_mode: mode.id }))}
+                className={`rounded-[8px] px-3.5 py-1.5 text-[12px] font-bold transition-colors ${
+                  req.deployment_mode === mode.id
+                    ? 'bg-[#14223B] text-white shadow-2xs'
+                    : 'text-[#5A6A85] hover:text-[#14223B]'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-[#5A6A85]">
+            <span className="rounded-full border border-[#E6EAF2] bg-[#F8FAFD] px-2.5 py-1">
+              {isIndustrialMode
+                ? '80% Safe RAM · Fanless IP65 · DE Industrial EUR'
+                : 'Datasheet Upper Bound · Module MSRP USD'}
+            </span>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {/* Cameras */}
           <div className="space-y-2">
@@ -286,8 +323,18 @@ export function JetsonSizingTab() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#14223B]">{est.display_name}</h3>
-                  <div className="mt-0.5 font-mono-num text-[12px] text-[#64748B]">
-                    {est.ram_gb} GB · {est.tdp_w} W · ${est.module_price_usd}
+                  <div
+                    className="mt-0.5 font-mono-num text-[12px] text-[#64748B]"
+                    title={
+                      isIndustrialMode
+                        ? est.industrial_system_label
+                        : 'NVIDIA published module MSRP (USD)'
+                    }
+                  >
+                    {est.ram_gb} GB · {est.tdp_w} W ·{' '}
+                    {isIndustrialMode
+                      ? `€${est.industrial_system_eur.toLocaleString()}`
+                      : `$${est.module_price_usd} MSRP`}
                   </div>
                 </div>
                 {isRecommended && (
@@ -318,7 +365,9 @@ export function JetsonSizingTab() {
 
               {/* Max Cameras */}
               <div className="mt-3.5 flex items-baseline justify-between">
-                <span className="text-[12px] font-semibold text-[#5A6A85]">Max Cameras</span>
+                <span className="text-[12px] font-semibold text-[#5A6A85]">
+                  {isIndustrialMode ? 'Practical Max Cameras' : 'Max Cameras'}
+                </span>
                 <span className="font-mono-num text-[28px] font-bold leading-none text-[#14223B]">
                   {est.max_supported_pairs}
                 </span>
@@ -396,41 +445,60 @@ export function JetsonSizingTab() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">$ / Cam</div>
+                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">
+                    {isIndustrialMode ? '€ / Cam' : '$ / Cam'}
+                  </div>
                   <div className="mt-0.5 font-mono-num text-[12px] font-bold text-[#14223B]">
-                    {est.cost_per_stream_usd !== null
-                      ? `$${est.cost_per_stream_usd.toFixed(0)}`
-                      : '—'}
+                    {isIndustrialMode
+                      ? est.cost_per_stream_eur !== null
+                        ? `€${est.cost_per_stream_eur.toFixed(0)}`
+                        : '—'
+                      : est.cost_per_stream_usd !== null
+                        ? `$${est.cost_per_stream_usd.toFixed(0)}`
+                        : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">NVENC</div>
+                  <div className="text-[10.5px] font-medium text-[#7C8BA1]">NVDLA</div>
                   <div
-                    className={`mt-0.5 text-[12px] font-bold ${
-                      est.has_nvenc ? 'text-[#16A34A]' : 'text-[#F26522]'
+                    className={`mt-0.5 font-mono-num text-[12px] font-bold ${
+                      est.nvdla_cores > 0 ? 'text-[#16A34A]' : 'text-[#F26522]'
                     }`}
                   >
-                    {est.has_nvenc ? 'Yes' : 'None'}
+                    {est.nvdla_cores > 0 ? `${est.nvdla_cores}x` : '0'}
                   </div>
                 </div>
               </div>
 
-              {/* Actionable Hardware Constraint Flags Only */}
-              {(!est.has_nvenc || est.ceilings.compute_bandwidth_capped) && (
-                <div className="mt-3 space-y-1.5">
-                  {!est.has_nvenc && (
-                    <div className="flex items-center gap-1.5 rounded-[9px] bg-[#FFF5ED] px-2.5 py-1.5 text-[11px] font-semibold text-[#C2410C]">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F26522]" />
-                      <span>No HW NVENC · CPU encode fallback</span>
-                    </div>
-                  )}
-                  {est.ceilings.compute_bandwidth_capped && (
-                    <div className="rounded-[9px] bg-[#F4F7FC] px-2.5 py-1.5 font-mono-num text-[11px] font-medium text-[#4E5D78]">
-                      BW-capped ({est.memory_bandwidth_gbps} GB/s)
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Actionable Hardware Readiness & Constraint Badges */}
+              <div className="mt-3 space-y-1.5">
+                {!est.has_nvenc || est.nvdla_cores === 0 ? (
+                  <div className="flex items-center gap-1.5 rounded-[9px] bg-[#FFF5ED] px-2.5 py-1.5 text-[11px] font-semibold text-[#C2410C]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F26522]" />
+                    <span>{est.deployment_badge || 'No HW NVENC / No DLA · Prototype Only'}</span>
+                  </div>
+                ) : (
+                  <div
+                    className={`flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[11px] font-semibold ${
+                      isIndustrialMode
+                        ? 'bg-[#ECFDF5] text-[#15803D]'
+                        : 'bg-[#F4F7FC] text-[#4E5D78]'
+                    }`}
+                  >
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isIndustrialMode ? 'text-[#16A34A]' : 'text-[#2563EB]'
+                      }`}
+                    />
+                    <span>{est.deployment_badge}</span>
+                  </div>
+                )}
+                {est.ceilings.compute_bandwidth_capped && (
+                  <div className="rounded-[9px] bg-[#F4F7FC] px-2.5 py-1.5 font-mono-num text-[11px] font-medium text-[#4E5D78]">
+                    BW-capped ({est.memory_bandwidth_gbps} GB/s)
+                  </div>
+                )}
+              </div>
             </article>
           );
         })}

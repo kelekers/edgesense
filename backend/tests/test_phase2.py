@@ -80,12 +80,22 @@ def test_orin_nano_no_nvenc_warning_and_profile_inventory() -> None:
     nano = get_jetson_profile("orin_nano_8gb")
     assert nano.has_nvenc is False
     assert nano.nvenc_1080p30_streams == 0
+    assert nano.nvdla_cores == 0
+    assert nano.industrial_system_eur == 669.0
+    assert nano.module_price_usd == 299.0
     assert any("NVENC" in note.upper() and "NO" in note.upper() for note in nano.hardware_notes)
 
-    for higher_id in ("orin_nx_16gb", "agx_orin_32gb", "agx_orin_64gb"):
+    expected_industrial_eur = {
+        "orin_nx_16gb": 1699.0,
+        "agx_orin_32gb": 2999.0,
+        "agx_orin_64gb": 5235.0,
+    }
+    for higher_id, eur_price in expected_industrial_eur.items():
         prof = get_jetson_profile(higher_id)
         assert prof.has_nvenc is True
         assert prof.nvenc_1080p30_streams > 0
+        assert prof.nvdla_cores == 2
+        assert prof.industrial_system_eur == eur_price
 
     nano_est = estimate_jetson_by_id("orin_nano_8gb", JetsonSizingRequest())
     assert nano_est.epistemic_label == "ANALYTICAL_ROOFLINE_ESTIMATE"
@@ -217,10 +227,11 @@ def test_monotonic_precision_utilization_and_audio_mode() -> None:
 @pytest.mark.parametrize(
     "request_cfg",
     [
-        JetsonSizingRequest(resolution="1080p", target_fps=30.0, model_gflops=8.7, precision="INT8"),
-        JetsonSizingRequest(resolution="640x640", target_fps=30.0, model_gflops=80.0, precision="FP16"),
-        JetsonSizingRequest(resolution="4K", target_fps=15.0, model_gflops=15.0, precision="INT8"),
-        JetsonSizingRequest(resolution="4K", target_fps=5.0, model_gflops=10.0, precision="FP16"),
+        JetsonSizingRequest(resolution="1080p", target_fps=15.0, model_gflops=8.7, precision="INT8", deployment_mode="industrial_24_7"),
+        JetsonSizingRequest(resolution="1080p", target_fps=30.0, model_gflops=8.7, precision="INT8", deployment_mode="theoretical_roofline"),
+        JetsonSizingRequest(resolution="640x640", target_fps=30.0, model_gflops=80.0, precision="FP16", deployment_mode="industrial_24_7"),
+        JetsonSizingRequest(resolution="4K", target_fps=15.0, model_gflops=15.0, precision="INT8", deployment_mode="theoretical_roofline"),
+        JetsonSizingRequest(resolution="4K", target_fps=5.0, model_gflops=10.0, precision="FP16", deployment_mode="industrial_24_7"),
     ],
 )
 def test_hardware_tier_capacity_ordering(request_cfg: JetsonSizingRequest) -> None:
@@ -240,7 +251,7 @@ def test_hardware_tier_capacity_ordering(request_cfg: JetsonSizingRequest) -> No
 
 def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
     """Explicitly trigger DECODE_BOUND, COMPUTE_BOUND, and MEMORY_BOUND regimes."""
-    # 1. DECODE_BOUND: 4K @ 30 FPS with lightweight YOLOv8n INT8
+    # 1. DECODE_BOUND: 4K @ 30 FPS with lightweight YOLOv8n INT8 (theoretical Roofline)
     decode_est = estimate_jetson_by_id(
         "orin_nano_8gb",
         JetsonSizingRequest(
@@ -250,6 +261,7 @@ def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
             num_mics=2,
             model_gflops=8.7,
             precision="INT8",
+            deployment_mode="theoretical_roofline",
         ),
     )
     assert decode_est.primary_bottleneck == "DECODE_BOUND"
@@ -269,6 +281,7 @@ def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
             model_gflops=80.0,
             precision="FP16",
             effective_utilization=0.35,
+            deployment_mode="theoretical_roofline",
         ),
     )
     assert compute_est.primary_bottleneck == "COMPUTE_BOUND"
@@ -285,6 +298,7 @@ def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
             num_mics=4,
             model_gflops=8.7,
             precision="INT8",
+            deployment_mode="theoretical_roofline",
         ),
     )
     assert mem_est.primary_bottleneck == "MEMORY_BOUND"
@@ -301,6 +315,7 @@ def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
             num_mics=1,
             model_gflops=350.0,
             precision="FP16",
+            deployment_mode="theoretical_roofline",
         ),
     )
     assert oom_est.max_supported_pairs == 0
@@ -308,17 +323,31 @@ def test_all_three_bottleneck_classifications_and_oom_edge_case() -> None:
     assert oom_est.primary_bottleneck == "MEMORY_BOUND"
     assert oom_est.watt_per_stream is None
     assert oom_est.cost_per_stream_usd is None
+    assert oom_est.cost_per_stream_eur is None
 
 
 def test_matrix_recommendation_picks_lowest_cost_feasible_or_none() -> None:
     """Matrix recommends lowest-cost feasible profile, or None when none can sustain load."""
+    # Theoretical Roofline preserves pure datasheet upper-bound behavior
     light_matrix = estimate_jetson_matrix(
-        JetsonSizingRequest(resolution="1080p", target_fps=15.0, num_cameras=4, num_mics=4)
+        JetsonSizingRequest(
+            resolution="1080p",
+            target_fps=15.0,
+            num_cameras=4,
+            num_mics=4,
+            deployment_mode="theoretical_roofline",
+        )
     )
     assert light_matrix.recommended_profile_id == "orin_nano_8gb"
 
     mid_matrix = estimate_jetson_matrix(
-        JetsonSizingRequest(resolution="1080p", target_fps=30.0, num_cameras=14, num_mics=14)
+        JetsonSizingRequest(
+            resolution="1080p",
+            target_fps=30.0,
+            num_cameras=14,
+            num_mics=14,
+            deployment_mode="theoretical_roofline",
+        )
     )
     assert mid_matrix.recommended_profile_id == "orin_nx_16gb"
 
@@ -334,3 +363,75 @@ def test_matrix_recommendation_picks_lowest_cost_feasible_or_none() -> None:
     )
     assert impossible_matrix.recommended_profile_id is None
     assert all(not est.feasible for est in impossible_matrix.estimates)
+
+
+def test_industrial_24_7_vs_theoretical_roofline_realism() -> None:
+    """Industrial 24/7 mode enforces 80% RAM, stack overhead, thermal/pipeline derating & SME fit."""
+    default_req = JetsonSizingRequest()
+    assert default_req.deployment_mode == "industrial_24_7"
+
+    ind_matrix = estimate_jetson_matrix(
+        JetsonSizingRequest(
+            resolution="1080p",
+            target_fps=15.0,
+            num_cameras=4,
+            num_mics=4,
+            model_gflops=8.7,
+            precision="INT8",
+            effective_utilization=0.35,
+            audio_mode="dsp",
+            deployment_mode="industrial_24_7",
+        )
+    )
+    theo_matrix = estimate_jetson_matrix(
+        JetsonSizingRequest(
+            resolution="1080p",
+            target_fps=15.0,
+            num_cameras=4,
+            num_mics=4,
+            model_gflops=8.7,
+            precision="INT8",
+            effective_utilization=0.35,
+            audio_mode="dsp",
+            deployment_mode="theoretical_roofline",
+        )
+    )
+
+    ind_by_id = {e.profile_id: e for e in ind_matrix.estimates}
+    theo_by_id = {e.profile_id: e for e in theo_matrix.estimates}
+
+    # Industrial 24/7 is strictly more conservative than theoretical Roofline on every profile
+    for pid, ind_est in ind_by_id.items():
+        assert ind_est.max_supported_pairs < theo_by_id[pid].max_supported_pairs
+        assert ind_est.ceilings.available_ram_gb == pytest.approx(
+            0.80 * ind_est.ram_gb - 3.2, abs=1e-3
+        )
+        assert ind_est.cost_per_stream_eur == pytest.approx(
+            ind_est.industrial_system_eur / ind_est.max_supported_pairs, abs=0.02
+        )
+
+    # Orin Nano 8GB caps at 3-5 practical cameras with Prototype Only badge
+    nano = ind_by_id["orin_nano_8gb"]
+    assert 3 <= nano.max_supported_pairs <= 5
+    assert nano.nvdla_cores == 0
+    assert nano.deployment_badge == "No HW NVENC / No DLA · Prototype Only"
+
+    # Orin NX 16GB caps at 8-12 practical cameras and wins Best Fit for 4-12 camera SME workcells
+    nx = ind_by_id["orin_nx_16gb"]
+    assert 8 <= nx.max_supported_pairs <= 12
+    assert nx.nvdla_cores == 2
+    assert nx.deployment_badge == "2x NVDLA · HW NVENC · Fanless 24/7"
+
+    for cams in (4, 8, 12):
+        sme_matrix = estimate_jetson_matrix(
+            JetsonSizingRequest(
+                resolution="1080p",
+                target_fps=15.0,
+                num_cameras=cams,
+                num_mics=cams,
+                model_gflops=8.7,
+                precision="INT8",
+                deployment_mode="industrial_24_7",
+            )
+        )
+        assert sme_matrix.recommended_profile_id == "orin_nx_16gb"

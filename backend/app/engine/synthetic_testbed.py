@@ -749,44 +749,50 @@ class SyntheticStream:
 
         # --- 6. Top Status Header Overlay (y = 0..48) ---
         if is_alert:
+            advisory_txt = (
+                "ADVISORY: HOLD_TRAJECTORY (Read-Only)"
+                if has_visual
+                else "ADVISORY: REDUCE_SPEED"
+            )
             cv2.rectangle(frame, (0, 0), (FRAME_WIDTH, 48), (242, 247, 255), -1)
             cv2.line(frame, (0, 48), (FRAME_WIDTH, 48), (12, 88, 234), 2)
-            cv2.circle(frame, (22, 24), 7, (12, 88, 234), -1, cv2.LINE_AA)
+            cv2.circle(frame, (20, 24), 6, (12, 88, 234), -1, cv2.LINE_AA)
             cv2.putText(
                 frame,
-                "STOPPED - Safety Hold",
-                (38, 29),
+                advisory_txt,
+                (34, 29),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.60,
+                0.50,
                 (12, 68, 200),
                 2,
                 cv2.LINE_AA,
             )
-            rate_txt = f"{self.zone_name}  |  15 FPS"
+            rate_txt = f"{self.zone_name} | 15 FPS"
             rate_col = (12, 68, 200)
         else:
             cv2.rectangle(frame, (0, 0), (FRAME_WIDTH, 48), (255, 255, 255), -1)
             cv2.line(frame, (0, 48), (FRAME_WIDTH, 48), (226, 226, 230), 1)
-            cv2.circle(frame, (22, 24), 7, (61, 128, 21), -1, cv2.LINE_AA)
+            cv2.circle(frame, (20, 24), 6, (61, 128, 21), -1, cv2.LINE_AA)
             cv2.putText(
                 frame,
                 "Workcell Operating Normally",
-                (38, 29),
+                (34, 29),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.58,
+                0.56,
                 (48, 108, 22),
                 2,
                 cv2.LINE_AA,
             )
-            rate_txt = f"{self.zone_name}  |  3 FPS"
+            rate_txt = f"{self.zone_name} | 3 FPS"
             rate_col = (88, 92, 98)
 
+        (rate_w, _), _ = cv2.getTextSize(rate_txt, cv2.FONT_HERSHEY_SIMPLEX, 0.46, 1)
         cv2.putText(
             frame,
             rate_txt,
-            (466, 29),
+            (FRAME_WIDTH - rate_w - 14, 29),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.49,
+            0.46,
             rate_col,
             1,
             cv2.LINE_AA,

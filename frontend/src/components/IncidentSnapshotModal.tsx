@@ -12,11 +12,11 @@ interface IncidentSnapshotModalProps {
 function formatActionLabel(code: ActionCode): string {
   switch (code) {
     case 'HOLD_TRAJECTORY':
-      return 'Robot Paused';
+      return 'ADVISORY: HOLD_TRAJECTORY (Read-Only)';
     case 'REDUCE_SPEED':
-      return 'Speed Reduced';
+      return 'ADVISORY: REDUCE_SPEED';
     default:
-      return 'Normal Motion';
+      return 'ADVISORY: CONTINUE';
   }
 }
 
@@ -52,7 +52,7 @@ function formatCauseTitle(incident: IncidentRecord): string {
   if (incident.cause === 'motor_vibration') {
     return `Abnormal Motor Vibration in ${incident.zone_name}`;
   }
-  return `Safety Hold in ${incident.zone_name}`;
+  return `Advisory Hold in ${incident.zone_name}`;
 }
 
 export function IncidentSnapshotModal({
@@ -149,7 +149,7 @@ export function IncidentSnapshotModal({
             <div className="mt-0.5 font-semibold text-[#14223B]">
               {incident.triggers.length > 0
                 ? incident.triggers.map(formatTriggerLabel).join(', ')
-                : 'Safety hold'}
+                : 'Advisory hold'}
             </div>
           </div>
         </div>
