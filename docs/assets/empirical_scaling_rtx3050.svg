@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img" aria-label="Empirical RTX 3050 Multi-Stream Scaling and Bandwidth Reduction">
+  <defs>
+    <style>
+      .bg { fill: #F8FAFD; }
+      .card { fill: #FFFFFF; stroke: #E5EAF2; stroke-width: 1.5; }
+      .title { font: 700 18px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #14223B; }
+      .subtitle { font: 500 12px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #64748B; }
+      .badge-bg { fill: #EFF6FF; stroke: #BFDBFE; stroke-width: 1; }
+      .badge-txt { font: 700 10.5px 'JetBrains Mono', ui-monospace, monospace; fill: #2563EB; letter-spacing: 0.06em; }
+      .panel-title { font: 700 14px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #14223B; }
+      .axis { stroke: #CBD5E1; stroke-width: 1; }
+      .grid { stroke: #EEF2F7; stroke-width: 1; stroke-dasharray: 3 3; }
+      .tick { font: 600 11px 'JetBrains Mono', ui-monospace, monospace; fill: #64748B; }
+      .val-blue { font: 700 11.5px 'JetBrains Mono', ui-monospace, monospace; fill: #2563EB; }
+      .val-orange { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: #EA580C; }
+      .val-green { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: #15803D; }
+      .val-dark { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: #14223B; }
+      .legend { font: 600 11px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #4E5D78; }
+      .foot { font: 500 10.5px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #7C8BA1; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1120" height="460" rx="16" class="bg" />
+
+  <!-- Header -->
+  <text x="32" y="38" class="title">Empirical Local Multi-Stream Scaling (RTX 3050 · FP16 CUDA Graph)</text>
+  <text x="32" y="57" class="subtitle">Measured over 32.0 s per stream count · 25 unmeasured warmup iterations · YOLOv8n 640×640 + 16 kHz DSP · 0 overdue frames</text>
+  <rect x="898" y="20" width="190" height="26" rx="13" class="badge-bg" />
+  <text x="993" y="37" text-anchor="middle" class="badge-txt">EMPIRICAL · LOCAL GPU</text>
+
+  <!-- LEFT PANEL: Throughput & Latency -->
+  <rect x="32" y="76" width="516" height="346" rx="12" class="card" />
+  <text x="52" y="104" class="panel-title">Throughput (Total FPS) &amp; P95 Latency (ms)</text>
+
+  <!-- Legend Left -->
+  <rect x="52" y="116" width="11" height="11" rx="2.5" fill="#2563EB" />
+  <text x="68" y="125" class="legend">Total FPS</text>
+  <line x1="145" y1="121.5" x2="167" y2="121.5" stroke="#F26522" stroke-width="2.5" />
+  <circle cx="156" cy="121.5" r="3.5" fill="#FFFFFF" stroke="#F26522" stroke-width="2" />
+  <text x="174" y="125" class="legend">P95 Latency (ms)</text>
+  <line x1="290" y1="121.5" x2="312" y2="121.5" stroke="#16A34A" stroke-width="2" stroke-dasharray="4 3" />
+  <text x="318" y="125" class="legend">Mean Infer (ms)</text>
+
+  <!-- Grid Left (y from 145 to 360; 0..24 FPS left / 0..72 ms right) -->
+  <line x1="88" y1="360" x2="492" y2="360" class="axis" />
+  <line x1="88" y1="306" x2="492" y2="306" class="grid" />
+  <line x1="88" y1="252" x2="492" y2="252" class="grid" />
+  <line x1="88" y1="199" x2="492" y2="199" class="grid" />
+  <line x1="88" y1="145" x2="492" y2="145" class="grid" />
+
+  <!-- Y-axis Left (FPS: 0, 6, 12, 18, 24) -->
+  <text x="80" y="364" text-anchor="end" class="tick">0</text>
+  <text x="80" y="310" text-anchor="end" class="tick">6</text>
+  <text x="80" y="256" text-anchor="end" class="tick">12</text>
+  <text x="80" y="203" text-anchor="end" class="tick">18</text>
+  <text x="80" y="149" text-anchor="end" class="tick">24 FPS</text>
+
+  <!-- Y-axis Right (ms: 0, 18, 36, 54, 72) -->
+  <text x="500" y="364" class="tick">0</text>
+  <text x="500" y="310" class="tick">18</text>
+  <text x="500" y="256" class="tick">36</text>
+  <text x="500" y="203" class="tick">54</text>
+  <text x="500" y="149" class="tick">72 ms</text>
+
+  <!-- Bars: Total FPS (scale: 215px / 24 = 8.958 px/FPS)
+       1c: 5.06 -> h=45.3, y=314.7
+       2c: 9.06 -> h=81.2, y=278.8
+       3c: 13.81 -> h=123.7, y=236.3
+       4c: 18.69 -> h=167.4, y=192.6 -->
+  <rect x="122" y="314.7" width="46" height="45.3" rx="5" fill="#2563EB" fill-opacity="0.88" />
+  <text x="145" y="308" text-anchor="middle" class="val-blue">5.06</text>
+
+  <rect x="218" y="278.8" width="46" height="81.2" rx="5" fill="#2563EB" fill-opacity="0.88" />
+  <text x="241" y="272" text-anchor="middle" class="val-blue">9.06</text>
+
+  <rect x="314" y="236.3" width="46" height="123.7" rx="5" fill="#2563EB" fill-opacity="0.88" />
+  <text x="337" y="229" text-anchor="middle" class="val-blue">13.81</text>
+
+  <rect x="410" y="192.6" width="46" height="167.4" rx="5" fill="#2563EB" fill-opacity="0.88" />
+  <text x="433" y="185" text-anchor="middle" class="val-blue">18.69</text>
+
+  <!-- Line: P95 Latency (scale: 215px / 72 = 2.986 px/ms)
+       1c: 56.75 -> y=190.5
+       2c: 51.91 -> y=205.0
+       3c: 30.86 -> y=267.9
+       4c: 29.17 -> y=272.9 -->
+  <polyline fill="none" stroke="#F26522" stroke-width="2.5" points="145,190.5 241,205.0 337,267.9 433,272.9" />
+  <circle cx="145" cy="190.5" r="4.5" fill="#FFFFFF" stroke="#F26522" stroke-width="2.5" />
+  <text x="145" y="180" text-anchor="middle" class="val-orange">56.8 ms</text>
+  <circle cx="241" cy="205.0" r="4.5" fill="#FFFFFF" stroke="#F26522" stroke-width="2.5" />
+  <text x="241" y="194" text-anchor="middle" class="val-orange">51.9 ms</text>
+  <circle cx="337" cy="267.9" r="4.5" fill="#FFFFFF" stroke="#F26522" stroke-width="2.5" />
+  <text x="337" y="257" text-anchor="middle" class="val-orange">30.9 ms</text>
+  <circle cx="433" cy="272.9" r="4.5" fill="#FFFFFF" stroke="#F26522" stroke-width="2.5" />
+  <text x="433" y="262" text-anchor="middle" class="val-orange">29.2 ms</text>
+
+  <!-- Line: Mean Infer (ms)
+       1c: 19.31 -> y=302.3
+       2c: 23.34 -> y=290.3
+       3c: 16.45 -> y=310.9
+       4c: 12.86 -> y=321.6 -->
+  <polyline fill="none" stroke="#16A34A" stroke-width="2" stroke-dasharray="5 3" points="145,302.3 241,290.3 337,310.9 433,321.6" />
+  <circle cx="145" cy="302.3" r="3.5" fill="#16A34A" />
+  <circle cx="241" cy="290.3" r="3.5" fill="#16A34A" />
+  <circle cx="337" cy="310.9" r="3.5" fill="#16A34A" />
+  <circle cx="433" cy="321.6" r="3.5" fill="#16A34A" />
+  <text x="433" y="338" text-anchor="middle" class="val-green">12.9 ms</text>
+
+  <!-- X-axis Labels Left -->
+  <text x="145" y="382" text-anchor="middle" class="tick">1 Stream</text>
+  <text x="241" y="382" text-anchor="middle" class="tick">2 Streams</text>
+  <text x="337" y="382" text-anchor="middle" class="tick">3 Streams</text>
+  <text x="433" y="382" text-anchor="middle" class="tick">4 Streams</text>
+
+  <!-- RIGHT PANEL: Upstream Bandwidth (Log Scale) -->
+  <rect x="572" y="76" width="516" height="346" rx="12" class="card" />
+  <text x="592" y="104" class="panel-title">Upstream Bandwidth Comparison (Log Scale, Mbps)</text>
+
+  <!-- Legend Right -->
+  <rect x="592" y="116" width="11" height="11" rx="2.5" fill="#94A3B8" />
+  <text x="608" y="125" class="legend">Raw RGB + PCM</text>
+  <rect x="716" y="116" width="11" height="11" rx="2.5" fill="#F26522" />
+  <text x="732" y="125" class="legend">H.264 + PCM</text>
+  <rect x="826" y="116" width="11" height="11" rx="2.5" fill="#16A34A" />
+  <text x="842" y="125" class="legend">EdgeSense Filtered</text>
+
+  <!-- Log Grid Right (0.1 to 10,000 Mbps -> 5 decades over 215px = 43px/decade, y=360 is 0.1 Mbps) -->
+  <line x1="636" y1="360" x2="1062" y2="360" class="axis" />
+  <line x1="636" y1="317" x2="1062" y2="317" class="grid" />
+  <line x1="636" y1="274" x2="1062" y2="274" class="grid" />
+  <line x1="636" y1="231" x2="1062" y2="231" class="grid" />
+  <line x1="636" y1="188" x2="1062" y2="188" class="grid" />
+  <line x1="636" y1="145" x2="1062" y2="145" class="grid" />
+
+  <text x="628" y="364" text-anchor="end" class="tick">0.1</text>
+  <text x="628" y="321" text-anchor="end" class="tick">1</text>
+  <text x="628" y="278" text-anchor="end" class="tick">10</text>
+  <text x="628" y="235" text-anchor="end" class="tick">100</text>
+  <text x="628" y="192" text-anchor="end" class="tick">1,000</text>
+  <text x="628" y="149" text-anchor="end" class="tick">10k Mbps</text>
+
+  <!-- Log formula: y = 360 - (log10(mbps) + 1) * 43
+       1c: Raw 295.2 (log=2.47 -> y=210.8), H264 1.756 (0.245 -> y=306.5), Edge 0.1636 (-0.786 -> y=350.8)
+       2c: Raw 590.3 (log=2.77 -> y=197.8), H264 3.512 (0.546 -> y=293.5), Edge 0.269  (-0.570 -> y=341.5)
+       3c: Raw 885.5 (log=2.95 -> y=190.3), H264 5.268 (0.722 -> y=286.0), Edge 0.4062 (-0.391 -> y=333.8)
+       4c: Raw 1180.7(log=3.07 -> y=184.9), H264 7.024 (0.847 -> y=280.6), Edge 0.546  (-0.263 -> y=328.3) -->
+
+  <!-- 1 Stream -->
+  <rect x="656" y="210.8" width="22" height="149.2" rx="3" fill="#94A3B8" />
+  <rect x="681" y="306.5" width="22" height="53.5" rx="3" fill="#F26522" />
+  <rect x="706" y="350.8" width="22" height="9.2" rx="3" fill="#16A34A" />
+  <text x="717" y="345" text-anchor="middle" class="val-green">0.16</text>
+
+  <!-- 2 Streams -->
+  <rect x="758" y="197.8" width="22" height="162.2" rx="3" fill="#94A3B8" />
+  <rect x="783" y="293.5" width="22" height="66.5" rx="3" fill="#F26522" />
+  <rect x="808" y="341.5" width="22" height="18.5" rx="3" fill="#16A34A" />
+  <text x="819" y="336" text-anchor="middle" class="val-green">0.27</text>
+
+  <!-- 3 Streams -->
+  <rect x="860" y="190.3" width="22" height="169.7" rx="3" fill="#94A3B8" />
+  <rect x="885" y="286.0" width="22" height="74.0" rx="3" fill="#F26522" />
+  <rect x="910" y="333.8" width="22" height="26.2" rx="3" fill="#16A34A" />
+  <text x="921" y="328" text-anchor="middle" class="val-green">0.41</text>
+
+  <!-- 4 Streams -->
+  <rect x="962" y="184.9" width="22" height="175.1" rx="3" fill="#94A3B8" />
+  <rect x="987" y="280.6" width="22" height="79.4" rx="3" fill="#F26522" />
+  <rect x="1012" y="328.3" width="22" height="31.7" rx="3" fill="#16A34A" />
+  <text x="1023" y="322" text-anchor="middle" class="val-green">0.55</text>
+
+  <!-- Reduction Callout Pill -->
+  <rect x="842" y="150" width="214" height="26" rx="13" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1" />
+  <text x="949" y="167" text-anchor="middle" class="val-green">-99.95% Raw · -92.3% H.264</text>
+
+  <!-- X-axis Labels Right -->
+  <text x="692" y="382" text-anchor="middle" class="tick">1 Stream</text>
+  <text x="794" y="382" text-anchor="middle" class="tick">2 Streams</text>
+  <text x="896" y="382" text-anchor="middle" class="tick">3 Streams</text>
+  <text x="998" y="382" text-anchor="middle" class="tick">4 Streams</text>
+
+  <!-- Footer -->
+  <text x="32" y="445" class="foot">Source: benchmarks/results/bench_20261219_151511.json (CUDAExecutionProvider · RTX 3050 · exact UTF-8 JSON + PII-redacted ALERT JPEG accounting)</text>
+</svg>
