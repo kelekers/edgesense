@@ -7,8 +7,15 @@
 
 export type FusionState = 'NORMAL' | 'ALERT';
 export type ActionCode = 'HOLD_TRAJECTORY' | 'REDUCE_SPEED' | 'CONTINUE';
+export type EscalationGate = 'LOCAL_ONLY' | 'ESCALATE_SERVER';
+export type PrivacyBoundary = 'in_ram_pii_redacted';
 export type ModelPrecision = 'fp32' | 'fp16';
 export type AudioMode = 'dsp' | 'autoencoder';
+
+export interface SensorTrust {
+  vision: number;
+  audio: number;
+}
 
 export interface DetectionItem {
   label: string;
@@ -54,6 +61,10 @@ export interface SemanticEventPayload {
   detections: DetectionItem[];
   audio_metrics: AudioMetrics;
   recommended_action_code: ActionCode;
+  privacy_boundary: PrivacyBoundary;
+  sensor_trust: SensorTrust;
+  uncertainty_score: number;
+  escalation_gate: EscalationGate;
   payload_bytes: number;
 }
 
@@ -126,7 +137,7 @@ export interface BenchResultsResponse {
   available_files: string[];
 }
 
-export type FaultType = 'visual_obstacle' | 'motor_vibration' | 'clear';
+export type FaultType = 'visual_obstacle' | 'motor_vibration' | 'occlusion' | 'clear';
 
 export interface BenchInjectFaultRequest {
   stream_id: string;
@@ -145,6 +156,9 @@ export interface StreamLiveState {
   triggers: string[];
   detections_count: number;
   audio_metrics: AudioMetrics | null;
+  sensor_trust?: SensorTrust;
+  uncertainty_score?: number;
+  escalation_gate?: EscalationGate;
 }
 
 export interface TelemetryMessage {
@@ -184,7 +198,11 @@ export interface PreviewFrameMessage {
   jpeg_b64: string;
 }
 
-export type IncidentCause = 'visual_obstacle' | 'motor_vibration' | 'safety_hold';
+export type IncidentCause =
+  | 'visual_obstacle'
+  | 'motor_vibration'
+  | 'vision_occlusion'
+  | 'safety_hold';
 
 export interface IncidentRecord {
   incident_id: string;

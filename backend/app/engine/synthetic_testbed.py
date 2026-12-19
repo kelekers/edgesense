@@ -24,7 +24,7 @@ CYCLE_SEC = 22.0
 VISUAL_ANOMALY_WINDOW: tuple[float, float] = (3.5, 6.1)
 AUDIO_ANOMALY_WINDOW: tuple[float, float] = (14.5, 17.1)
 
-FaultType = Literal["visual_obstacle", "motor_vibration", "clear"]
+FaultType = Literal["visual_obstacle", "motor_vibration", "occlusion", "clear"]
 
 
 @dataclass(frozen=True)
@@ -128,6 +128,7 @@ class EncodedVideoFrame:
     jpeg_bytes: bytes
     ground_truth_visual_anomaly: bool
     ground_truth_audio_anomaly: bool = False
+    ground_truth_vision_occlusion: bool = False
     zone_name: str = "Zone A"
 
 
@@ -359,13 +360,14 @@ class SyntheticStream:
         self.jpeg_quality = jpeg_quality
 
         self._fault_lock = threading.Lock()
-        self._manual_fault: Literal["visual_obstacle", "motor_vibration"] | None = None
+        self._manual_fault: Literal["visual_obstacle", "motor_vibration", "occlusion"] | None = None
         self._manual_fault_start: float = 0.0
         self._manual_fault_until: float = 0.0
         self._manual_frozen_motion_t: float = 0.0
         self._manual_clear_until: float = 0.0
 
         self._base_floor = self._build_base_floor()
+        self._occlusion_keep_alpha, self._occlusion_tint_premult = self._build_occlusion_mask()
 
     def inject_fault(
         self,
@@ -411,7 +413,7 @@ class SyntheticStream:
 
     def _active_manual_fault(
         self, sim_time_sec: float
-    ) -> tuple[Literal["visual_obstacle", "motor_vibration"] | None, float, float]:
+    ) -> tuple[Literal["visual_obstacle", "motor_vibration", "occlusion"] | None, float, float]:
         with self._fault_lock:
             if self._manual_fault is None:
                 return None, 0.0, 0.0
@@ -444,6 +446,46 @@ class SyntheticStream:
         ct = self._cycle_time(sim_time_sec)
         a0, a1 = self.station.audio_window
         return a0 <= ct < a1
+
+    def is_occlusion_active(self, sim_time_sec: float) -> bool:
+        manual, _, _ = self._active_manual_fault(sim_time_sec)
+        return manual == "occlusion"
+
+    def _build_occlusion_mask(self) -> tuple[np.ndarray, np.ndarray]:
+        """Precompute deterministic dark oil/coolant smear mask covering >= 60% of safety ROI."""
+        mask = np.zeros((FRAME_HEIGHT, FRAME_WIDTH), dtype=np.float32)
+        sx1, sy1, sx2, sy2 = SAFETY_ZONE_XYXY
+        cx = (sx1 + sx2) // 2
+        cy = (sy1 + sy2) // 2
+
+        # Layered organic ellipses modeling thick coolant/oil splatter across the optical window
+        blobs = (
+            ((cx - 18, cy - 12), (178, 138), 18.0 + self.stream_index * 7.0, 0.78),
+            ((cx + 52, cy + 36), (146, 118), -24.0 + self.stream_index * 5.0, 0.74),
+            ((cx - 72, cy + 54), (124, 96), 11.0, 0.70),
+            ((cx + 22, cy - 82), (132, 88), -14.0, 0.68),
+            ((cx, cy + 8), (215, 165), 6.0, 0.42),
+        )
+        for center, axes, angle, opacity in blobs:
+            layer = np.zeros((FRAME_HEIGHT, FRAME_WIDTH), dtype=np.float32)
+            cv2.ellipse(layer, center, axes, angle, 0.0, 360.0, opacity, -1, cv2.LINE_AA)
+            mask = np.maximum(mask, layer)
+
+        # Feather edges so oil film transitions smoothly like real lens contamination
+        mask = cv2.GaussianBlur(mask, (41, 41), 14.0)
+        # Mild ambient mist across the entire lens + dense opaque film over the ROI
+        alpha = np.clip(0.18 + mask * 0.72, 0.0, 0.84)[..., None].astype(np.float32)
+        keep_alpha = (1.0 - alpha).astype(np.float32)
+        # Dark machine-oil / coolant slate-amber tint (BGR)
+        oil_tint = np.array([34.0, 40.0, 44.0], dtype=np.float32)
+        tint_premult = (alpha * oil_tint).astype(np.float32)
+        return keep_alpha, tint_premult
+
+    def _apply_lens_occlusion(self, frame: np.ndarray) -> np.ndarray:
+        """Apply heavy optical Gaussian blur + translucent oil/coolant smear before JPEG encode."""
+        blurred = cv2.GaussianBlur(frame, (35, 35), 11.0)
+        blended = blurred.astype(np.float32) * self._occlusion_keep_alpha + self._occlusion_tint_premult
+        return np.clip(blended, 0.0, 255.0).astype(np.uint8)
 
     def _build_base_floor(self) -> np.ndarray:
         """Render deterministic static workcell floor, conveyor rails, and fixture once."""
@@ -481,7 +523,7 @@ class SyntheticStream:
         )
         return base
 
-    def _render_dynamic_frame(self, sim_time_sec: float) -> tuple[np.ndarray, bool, bool]:
+    def _render_dynamic_frame(self, sim_time_sec: float) -> tuple[np.ndarray, bool, bool, bool]:
         manual_fault, manual_prog, manual_frozen_t = self._active_manual_fault(sim_time_sec)
         cleared = self._is_manually_cleared(sim_time_sec)
         ct = self._cycle_time(sim_time_sec)
@@ -492,9 +534,10 @@ class SyntheticStream:
         sched_audio = (not cleared) and (a0 <= ct < a1)
         has_visual = (manual_fault == "visual_obstacle") or sched_visual
         has_audio = (manual_fault == "motor_vibration") or sched_audio
+        has_occlusion = manual_fault == "occlusion"
         is_alert = has_visual or has_audio
 
-        if manual_fault is not None:
+        if manual_fault in ("visual_obstacle", "motor_vibration"):
             motion_t = manual_frozen_t
         else:
             motion_t = _cumulative_motion_time(
@@ -832,12 +875,15 @@ class SyntheticStream:
                 cv2.LINE_AA,
             )
 
-        return frame, has_visual, has_audio
+        if has_occlusion:
+            frame = self._apply_lens_occlusion(frame)
+
+        return frame, has_visual, has_audio, has_occlusion
 
     def get_encoded_video_frame(
         self, sim_time_sec: float, frame_index: int
     ) -> EncodedVideoFrame:
-        frame, has_visual, has_audio = self._render_dynamic_frame(sim_time_sec)
+        frame, has_visual, has_audio, has_occlusion = self._render_dynamic_frame(sim_time_sec)
         ok, buf = cv2.imencode(
             ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality]
         )
@@ -853,6 +899,7 @@ class SyntheticStream:
             jpeg_bytes=buf.tobytes(),
             ground_truth_visual_anomaly=has_visual,
             ground_truth_audio_anomaly=has_audio,
+            ground_truth_vision_occlusion=has_occlusion,
             zone_name=self.zone_name,
         )
 

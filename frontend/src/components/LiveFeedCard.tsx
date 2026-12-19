@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  EyeOff,
   Maximize2,
   RotateCcw,
   Waves,
@@ -63,7 +64,13 @@ export function LiveFeedCard({
     return () => window.removeEventListener('keydown', onKey);
   }, [expanded]);
 
-  const cam1Alert = streamById.cam_01?.fusion_state === 'ALERT';
+  const cam1State = streamById.cam_01;
+  const cam1Alert = cam1State?.fusion_state === 'ALERT';
+  const cam1VisTrust = cam1State?.sensor_trust?.vision ?? 0.98;
+  const cam1AudTrust = cam1State?.sensor_trust?.audio ?? 0.96;
+  const cam1Occluded =
+    isRunning &&
+    (cam1VisTrust < 0.3 || (cam1State?.triggers.includes('sensor_fault_vision_occlusion') ?? false));
   const recLabel = formatElapsedClock(elapsedSec);
 
   const renderViewport = (isLightbox: boolean) => {
@@ -115,6 +122,10 @@ export function LiveFeedCard({
             const frame = previews[camId];
             const st = streamById[camId];
             const camAlert = st?.fusion_state === 'ALERT';
+            const visTrust = st?.sensor_trust?.vision ?? 0.98;
+            const audTrust = st?.sensor_trust?.audio ?? 0.96;
+            const camOccluded =
+              visTrust < 0.3 || (st?.triggers.includes('sensor_fault_vision_occlusion') ?? false);
             const zone = formatZoneName(camId, st?.zone_name);
             return (
               <div
@@ -138,19 +149,37 @@ export function LiveFeedCard({
                     </div>
                   )}
                 </div>
-                <div className="flex items-center justify-between gap-1 border-t border-[#EEF2F7] bg-[#FAFBFD] px-2.5 py-1.5 text-[11px]">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        camAlert ? 'bg-[#F26522]' : 'bg-[#16A34A]'
-                      }`}
-                    />
-                    <span className="font-semibold text-[#14223B]">{zone}</span>
-                    <span className="font-mono-num text-[#64748B]">
-                      {(st?.target_vision_fps ?? 3).toFixed(0)} FPS
-                    </span>
+                <div className="space-y-1.5 border-t border-[#EEF2F7] bg-[#FAFBFD] px-2.5 py-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          camAlert ? 'bg-[#F26522]' : 'bg-[#16A34A]'
+                        }`}
+                      />
+                      <span className="font-semibold text-[#14223B]">{zone}</span>
+                      <span className="font-mono-num text-[#64748B]">
+                        {(st?.target_vision_fps ?? 3).toFixed(0)} FPS
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 font-mono-num text-[10.5px] text-[#5A6A85]">
+                      <span>Trust:</span>
+                      <span
+                        className={
+                          camOccluded
+                            ? 'rounded bg-[#FEF3C7] px-1 py-0.2 font-semibold text-[#92400E]'
+                            : 'font-semibold text-[#14223B]'
+                        }
+                      >
+                        Vis {Math.round(visTrust * 100)}%{camOccluded ? ' (Occluded)' : ''}
+                      </span>
+                      <span className="text-[#94A3B8]">·</span>
+                      <span className="font-semibold text-[#14223B]">
+                        Aud {Math.round(audTrust * 100)}%
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => onInjectFault(camId, 'visual_obstacle')}
@@ -167,10 +196,17 @@ export function LiveFeedCard({
                     </button>
                     <button
                       type="button"
-                      disabled={!camAlert}
+                      onClick={() => onInjectFault(camId, 'occlusion')}
+                      className="rounded-md border border-[#E2E8F0] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-[#4E5D78] hover:border-[#B45309] hover:text-[#B45309]"
+                    >
+                      Occlusion
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!camAlert && !camOccluded}
                       onClick={() => onInjectFault(camId, 'clear')}
                       className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                        camAlert
+                        camAlert || camOccluded
                           ? 'border-[#16A34A]/40 bg-[#ECFDF5] text-[#15803D] hover:bg-[#DCFCE7]'
                           : 'border-[#E2E8F0] bg-white text-[#94A3B8]'
                       }`}
@@ -256,16 +292,34 @@ export function LiveFeedCard({
         {/* Compact Fault Trigger Bar (1-camera mode; multi-cam controls live on each tile) */}
         {displayedStreamCount === 1 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2F7] bg-[#FAFBFD] px-4 py-2.5 text-[12px]">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-[#14223B]">Zone A</span>
               {isRunning && (
-                <span className="rounded-md bg-[#EEF2F7] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#4E5D78]">
-                  {(streamById.cam_01?.target_vision_fps ?? 3).toFixed(0)} FPS
-                </span>
+                <>
+                  <span className="rounded-md bg-[#EEF2F7] px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#4E5D78]">
+                    {(streamById.cam_01?.target_vision_fps ?? 3).toFixed(0)} FPS
+                  </span>
+                  <span className="flex items-center gap-1 font-mono-num text-[11px] text-[#5A6A85]">
+                    <span>Trust:</span>
+                    <span
+                      className={
+                        cam1Occluded
+                          ? 'rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-1.5 py-0.5 font-semibold text-[#92400E]'
+                          : 'font-semibold text-[#14223B]'
+                      }
+                    >
+                      Vis {Math.round(cam1VisTrust * 100)}%{cam1Occluded ? ' (Occluded)' : ''}
+                    </span>
+                    <span className="text-[#94A3B8]">·</span>
+                    <span className="font-semibold text-[#14223B]">
+                      Aud {Math.round(cam1AudTrust * 100)}%
+                    </span>
+                  </span>
+                </>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 disabled={!isRunning}
@@ -286,10 +340,19 @@ export function LiveFeedCard({
               </button>
               <button
                 type="button"
-                disabled={!isRunning || !cam1Alert}
+                disabled={!isRunning}
+                onClick={() => onInjectFault('cam_01', 'occlusion')}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] transition-colors hover:border-[#B45309] hover:text-[#B45309] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <EyeOff className="h-3 w-3" />
+                <span>Occlusion</span>
+              </button>
+              <button
+                type="button"
+                disabled={!isRunning || (!cam1Alert && !cam1Occluded)}
                 onClick={() => onInjectFault('cam_01', 'clear')}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  cam1Alert
+                  cam1Alert || cam1Occluded
                     ? 'border-[#16A34A]/45 bg-[#ECFDF5] text-[#15803D] hover:bg-[#DCFCE7]'
                     : 'border-[#E2E8F0] bg-white text-[#94A3B8]'
                 }`}

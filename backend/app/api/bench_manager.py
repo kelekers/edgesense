@@ -66,6 +66,7 @@ from backend.app.schemas.telemetry import (
     EmpiricalBenchmarkReport,
     FusionState,
     SemanticEventPayload,
+    SensorTrust,
     StageLatencyMs,
 )
 
@@ -171,6 +172,7 @@ def _classify_incident(
     has_audio = (
         "audio_spectral_spike" in triggers or "audio_autoencoder_anomaly" in triggers
     )
+    has_occlusion = "sensor_fault_vision_occlusion" in triggers
     if has_vision:
         return (
             "visual_obstacle",
@@ -180,6 +182,11 @@ def _classify_incident(
         return (
             "motor_vibration",
             f"Abnormal motor vibration in {zone_name} → ADVISORY: REDUCE_SPEED, 1 snapshot sent",
+        )
+    if has_occlusion:
+        return (
+            "vision_occlusion",
+            f"Vision occlusion detected in {zone_name} → ADVISORY: REDUCE_SPEED, acoustic fallback active",
         )
     return (
         "safety_hold",
@@ -742,13 +749,19 @@ class LiveBenchManager:
                         if fout.event.fusion_state == "ALERT":
                             alert_events += 1
                             stream_alerts[idx] += 1
+                        if fout.event.escalation_gate == "ESCALATE_SERVER":
                             if fout.keyframe_jpeg_bytes:
                                 cause, summary = _classify_incident(
                                     fout.event.triggers, stream.zone_name
                                 )
                                 prev_cause = episode_incident_cause[idx]
-                                should_record = prev_cause is None or (
-                                    prev_cause == "safety_hold" and cause != "safety_hold"
+                                should_record = (
+                                    prev_cause is None
+                                    or (prev_cause == "safety_hold" and cause != "safety_hold")
+                                    or (
+                                        prev_cause == "vision_occlusion"
+                                        and cause == "motor_vibration"
+                                    )
                                 )
                                 if should_record:
                                     episode_incident_cause[idx] = cause
@@ -839,6 +852,12 @@ class LiveBenchManager:
                             triggers=stream_triggers[i],
                             detections_count=stream_det_counts[i],
                             audio_metrics=last_audio[i].metrics if last_audio[i] else None,
+                            sensor_trust=SensorTrust(
+                                vision=round(fusion_engines[i].vision_trust, 2),
+                                audio=round(fusion_engines[i].audio_trust, 2),
+                            ),
+                            uncertainty_score=fusion_engines[i].last_uncertainty_score,
+                            escalation_gate=fusion_engines[i].last_escalation_gate,
                         )
                         for i, stream in enumerate(testbed.streams)
                     ]

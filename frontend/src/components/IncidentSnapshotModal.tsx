@@ -30,6 +30,8 @@ function formatTriggerLabel(raw: string): string {
       return 'Motor vibration spike';
     case 'audio_autoencoder_anomaly':
       return 'Audio anomaly';
+    case 'sensor_fault_vision_occlusion':
+      return 'Camera lens occlusion';
     default:
       return raw.replace(/_/g, ' ');
   }
@@ -51,6 +53,9 @@ function formatCauseTitle(incident: IncidentRecord): string {
   }
   if (incident.cause === 'motor_vibration') {
     return `Abnormal Motor Vibration in ${incident.zone_name}`;
+  }
+  if (incident.cause === 'vision_occlusion') {
+    return `Vision Occlusion in ${incident.zone_name}`;
   }
   return `Advisory Hold in ${incident.zone_name}`;
 }

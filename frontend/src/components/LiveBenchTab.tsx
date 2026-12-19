@@ -68,6 +68,7 @@ function formatZoneName(streamId: string, explicitZone?: string): string {
 function formatIncidentLogMessage(inc: IncidentRecord): string {
   if (inc.cause === 'visual_obstacle') return `Foreign object · ${inc.zone_name}`;
   if (inc.cause === 'motor_vibration') return `Motor vibration · ${inc.zone_name}`;
+  if (inc.cause === 'vision_occlusion') return `Vision occlusion · ${inc.zone_name}`;
   return `Advisory hold · ${inc.zone_name}`;
 }
 
@@ -111,8 +112,10 @@ function describeActiveCause(streams: StreamLiveState[], fallbackTriggers: strin
     const hasAudio =
       first.triggers.includes('audio_spectral_spike') ||
       first.triggers.includes('audio_autoencoder_anomaly');
+    const hasOcclusion = first.triggers.includes('sensor_fault_vision_occlusion');
     if (hasVision) return `Foreign object · ${zone}${suffix}`;
     if (hasAudio) return `Motor vibration · ${zone}${suffix}`;
+    if (hasOcclusion) return `Vision occlusion · ${zone}${suffix}`;
     return `Advisory hold · ${zone}${suffix}`;
   }
 
@@ -122,6 +125,9 @@ function describeActiveCause(streams: StreamLiveState[], fallbackTriggers: strin
   }
   if (allTriggers.has('audio_spectral_spike') || allTriggers.has('audio_autoencoder_anomaly')) {
     return `Motor vibration${suffix}`;
+  }
+  if (allTriggers.has('sensor_fault_vision_occlusion')) {
+    return `Vision occlusion${suffix}`;
   }
   return `Advisory hold${suffix}`;
 }
@@ -272,7 +278,14 @@ export function LiveBenchTab({
                 const hasAudio =
                   s.triggers.includes('audio_spectral_spike') ||
                   s.triggers.includes('audio_autoencoder_anomaly');
-                const causeKey = hasVision ? 'vision' : hasAudio ? 'audio' : 'hold';
+                const hasOcclusion = s.triggers.includes('sensor_fault_vision_occlusion');
+                const causeKey = hasVision
+                  ? 'vision'
+                  : hasAudio
+                    ? 'audio'
+                    : hasOcclusion
+                      ? 'occlusion'
+                      : 'hold';
                 const zoneName = formatZoneName(s.stream_id, s.zone_name);
 
                 if (s.fusion_state === 'ALERT') {
@@ -280,14 +293,16 @@ export function LiveBenchTab({
                   const upgradedCause =
                     prev?.state === 'ALERT' &&
                     prev.causeKey !== causeKey &&
-                    (causeKey === 'vision' || causeKey === 'audio');
+                    (causeKey === 'vision' || causeKey === 'audio' || causeKey === 'occlusion');
                   if (enteredAlert || upgradedCause) {
                     const summary =
                       causeKey === 'vision'
                         ? `Foreign object · ${zoneName}`
                         : causeKey === 'audio'
                           ? `Motor vibration · ${zoneName}`
-                          : `Advisory hold · ${zoneName}`;
+                          : causeKey === 'occlusion'
+                            ? `Vision occlusion · ${zoneName}`
+                            : `Advisory hold · ${zoneName}`;
                     additions.push({
                       id: `${msg.timestamp_ns}-${s.stream_id}-${causeKey}`,
                       streamId: s.stream_id,
@@ -328,7 +343,9 @@ export function LiveBenchTab({
                 ? 'vision'
                 : inc.cause === 'motor_vibration'
                   ? 'audio'
-                  : 'hold';
+                  : inc.cause === 'vision_occlusion'
+                    ? 'occlusion'
+                    : 'hold';
             const cleanSummary = formatIncidentLogMessage(inc);
 
             setIncidents((prev) =>
@@ -826,6 +843,22 @@ export function LiveBenchTab({
               title="Exact serialized UTF-8 byte length of emitted ROS 2 payload"
             >
               {latestEvent ? `payload_bytes: ${latestEvent.payload_bytes} B` : 'payload_bytes: —'}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-bold ${
+                latestEvent?.escalation_gate === 'ESCALATE_SERVER'
+                  ? 'border-[#FED7AA] bg-[#FFF3EB] text-[#C2410C]'
+                  : 'border-[#DCE3EF] bg-[#F1F5F9] text-[#475569]'
+              }`}
+              title="Uncertainty-gated transmission policy: LOCAL_ONLY heartbeat JSON vs ESCALATE_SERVER keyframe + semantic event"
+            >
+              {latestEvent?.escalation_gate ?? 'LOCAL_ONLY'}
+            </span>
+            <span
+              className="rounded-full border border-[#DCE3EF] bg-[#F8FAFD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4E5D78]"
+              title="In-RAM Gaussian blur over detected person boxes + non-invertible scalar audio statistics"
+            >
+              Privacy: In-RAM Redacted
             </span>
           </div>
           <span className="rounded-lg border border-[#E5EAF2] bg-[#F4F7FC] px-2.5 py-1 text-[11.5px] font-semibold text-[#4E5D78]">

@@ -9,6 +9,15 @@ from pydantic import BaseModel, Field, computed_field
 
 FusionState = Literal["NORMAL", "ALERT"]
 ActionCode = Literal["HOLD_TRAJECTORY", "REDUCE_SPEED", "CONTINUE"]
+EscalationGate = Literal["LOCAL_ONLY", "ESCALATE_SERVER"]
+PrivacyBoundary = Literal["in_ram_pii_redacted"]
+
+
+class SensorTrust(BaseModel):
+    """Bounded per-modality sensor trust weights in [0.0, 1.0]."""
+
+    vision: float = Field(ge=0.0, le=1.0)
+    audio: float = Field(ge=0.0, le=1.0)
 
 
 class DetectionItem(BaseModel):
@@ -73,6 +82,12 @@ class SemanticEventPayload(BaseModel):
     detections: list[DetectionItem] = Field(default_factory=list)
     audio_metrics: AudioMetrics
     recommended_action_code: ActionCode
+    privacy_boundary: PrivacyBoundary = "in_ram_pii_redacted"
+    sensor_trust: SensorTrust = Field(
+        default_factory=lambda: SensorTrust(vision=1.0, audio=1.0)
+    )
+    uncertainty_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    escalation_gate: EscalationGate = "LOCAL_ONLY"
     payload_bytes: int = Field(default=0, ge=0)
 
     def serialize_exact(self) -> tuple[SemanticEventPayload, bytes]:

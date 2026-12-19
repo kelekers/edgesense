@@ -12,8 +12,10 @@ from backend.app.schemas.telemetry import (
     BandwidthMetrics,
     BenchmarkRunSummary,
     EmpiricalBenchmarkReport,
+    EscalationGate,
     FusionState,
     SemanticEventPayload,
+    SensorTrust,
     StageLatencyMs,
 )
 
@@ -47,7 +49,7 @@ class BenchInjectFaultRequest(BaseModel):
     """Request to dynamically inject or clear a live anomaly on one workcell zone."""
 
     stream_id: str = Field(pattern=r"^cam_0[1-4]$")
-    fault_type: Literal["visual_obstacle", "motor_vibration", "clear"]
+    fault_type: Literal["visual_obstacle", "motor_vibration", "occlusion", "clear"]
     duration_sec: float = Field(default=3.2, ge=0.5, le=15.0)
 
 
@@ -89,6 +91,11 @@ class StreamLiveState(BaseModel):
     triggers: list[str] = Field(default_factory=list)
     detections_count: int = Field(ge=0)
     audio_metrics: AudioMetrics | None = None
+    sensor_trust: SensorTrust = Field(
+        default_factory=lambda: SensorTrust(vision=1.0, audio=1.0)
+    )
+    uncertainty_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    escalation_gate: EscalationGate = "LOCAL_ONLY"
 
 
 class TelemetryMessage(BaseModel):
@@ -132,7 +139,7 @@ class PreviewFrameMessage(BaseModel):
     jpeg_b64: str
 
 
-IncidentCause = Literal["visual_obstacle", "motor_vibration", "safety_hold"]
+IncidentCause = Literal["visual_obstacle", "motor_vibration", "vision_occlusion", "safety_hold"]
 
 
 class IncidentRecord(BaseModel):

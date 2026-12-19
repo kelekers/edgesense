@@ -87,7 +87,7 @@ def stop_bench() -> BenchStatusResponse:
 
 @app.post("/api/bench/inject", tags=["empirical-local"])
 def inject_bench_fault(request: BenchInjectFaultRequest) -> dict[str, object]:
-    """Dynamically inject or clear a live visual obstacle or motor vibration fault on one zone."""
+    """Dynamically inject or clear a live visual obstacle, motor vibration, or lens occlusion fault on one zone."""
     try:
         return bench_manager.inject_fault(request)
     except ValueError as exc:

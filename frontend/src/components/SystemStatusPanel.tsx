@@ -32,6 +32,7 @@ function formatClockTime(timestampNs: number): string {
 function formatIncidentTitle(incident: IncidentRecord): string {
   if (incident.cause === 'visual_obstacle') return 'Foreign Object Detected';
   if (incident.cause === 'motor_vibration') return 'Abnormal Motor Vibration';
+  if (incident.cause === 'vision_occlusion') return 'Vision Occlusion Detected';
   return 'Advisory Hold (Read-Only)';
 }
 
